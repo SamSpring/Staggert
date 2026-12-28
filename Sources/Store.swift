@@ -241,3 +241,14 @@ final class Store: ObservableObject {
     schedule()
   }
 }
+
+extension Store {
+  var undoURL: URL { storage.appendingPathComponent("Before Restore.json") }
+  func restore(_ backup: SettingsBackup) throws {
+    guard writable && !restoring else { throw CocoaError(.fileWriteNoPermission) }
+    try SettingsBackup(plan).export(to: undoURL)
+    try write(backup.plan, "plan.json")
+    plan = backup.plan
+    notice = ""
+  }
+}

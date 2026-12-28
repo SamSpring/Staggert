@@ -40,13 +40,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
   #if DEBUG
     func render() {
-      guard previewIndex < 8 else {
+      guard previewIndex < 10 else {
         NSApp.terminate(nil)
         return
       }
       let n = previewIndex
-      window.appearance = NSAppearance(named: n >= 4 ? .darkAqua : .aqua)
-      let host = NSHostingView(rootView: Dashboard(store: model, page: n % 4))
+      window.appearance = NSAppearance(named: n >= 5 ? .darkAqua : .aqua)
+      let host = NSHostingView(rootView: Dashboard(store: model, page: n % 5))
       window.contentView = host
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
         if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {

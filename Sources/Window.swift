@@ -27,6 +27,7 @@ struct Dashboard: View {
         Text("Timing").tag(1)
         Text("Next login").tag(2)
         Text("Last login").tag(3)
+        Text("About").tag(4)
       }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
       if store.needsApproval || !store.notice.isEmpty {
         HStack {
@@ -43,6 +44,7 @@ struct Dashboard: View {
         case 1: timing
         case 2: preview
         case 3: history
+        case 4: About(store: store)
         default: apps
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -50,7 +52,7 @@ struct Dashboard: View {
       HStack {
         Menu {
           Button("macOS Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-          Button("About Staggert") { NSApp.orderFrontStandardAboutPanel(nil) }
+          Button("About Staggert") { page = 4 }
           Divider()
           Button("Quit Staggert") { NSApp.terminate(nil) }.keyboardShortcut("q")
         } label: {
@@ -78,15 +80,39 @@ struct Dashboard: View {
     default: return 1
     }
   }
+  func pacing(_ list: [Entry]) -> String {
+    let first = list.prefix { store.plan.rule($0) == .first }.count
+    let rest = list.count - first
+    if list.isEmpty { return "Choose First or Always to include closed apps." }
+    if first == 0 {
+      return "Always and If open share the list order, spaced " + seconds(store.plan.interval)
+        + " apart."
+    }
+    let begin = first == 1 ? "First starts immediately" : "First apps start 0.5 s apart"
+    if rest == 0 { return begin + "." }
+    return begin + ", then a " + seconds(store.plan.delay) + " pause, then one app every "
+      + seconds(store.plan.interval) + "."
+  }
   var apps: some View {
     let rows = store.rows
+    let list = store.upcoming
+    let offsets = store.plan.offsets(for: list)
     let filtered = rows.filter { a in
       (search.isEmpty || a.name.localizedCaseInsensitiveContains(search))
         && (filter == 0
           || (filter == 1
             ? store.plan.rule(a) == .exclude : store.plan.pinned.contains(where: { $0.id == a.id })))
     }
-    return VStack(spacing: 9) {
+    return VStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack {
+          Label("Apps start from top to bottom", systemImage: "arrow.down").font(.headline)
+          Spacer()
+          Text("Times from Staggert’s launch").foregroundStyle(.secondary)
+        }
+        Text(pacing(list)).foregroundStyle(.secondary)
+      }.frame(maxWidth: .infinity, alignment: .leading)
+
       HStack {
         TextField("Find an app", text: $search).textFieldStyle(.roundedBorder)
         Picker("Show", selection: $filter) {
@@ -114,9 +140,13 @@ struct Dashboard: View {
             ForEach(filtered) { a in
               HStack(spacing: 7) {
                 icon(a)
-                Text(a.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(a.path)
-                if !store.live.contains(where: { $0.id == a.id }) {
-                  Image(systemName: "moon").foregroundStyle(.secondary).help("Closed")
+                VStack(alignment: .leading, spacing: 1) {
+                  Text(a.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(a.path)
+                  Text(
+                    offsets[a.id].map(seconds)
+                      ?? (store.plan.rule(a) == .exclude ? "Excluded" : "Not queued")
+                  )
+                  .font(.caption.monospacedDigit()).foregroundStyle(accent)
                 }
                 Spacer(minLength: 0)
                 if let i = rows.firstIndex(of: a) {
@@ -160,10 +190,15 @@ struct Dashboard: View {
       }
       Text(
         store.plan.automatic
-          ? "If open follows your last session. Other login items can still open excluded apps."
-          : "If open is off in Timing. Other login items can still open excluded apps."
+          ? "Always runs every login. If open runs only if the app was open at logout."
+          : "If open is off in Timing. Only First and Always apps are scheduled."
       )
       .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+      HStack {
+        Text("macOS login items can start early, even if excluded.").foregroundStyle(.secondary)
+        Spacer()
+        Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(.link)
+      }
     }
   }
   func slider(
@@ -224,11 +259,7 @@ struct Dashboard: View {
   }
   var preview: some View {
     let list = store.upcoming
-    var elapsed = 0.0
-    let times = list.indices.map { i -> String in
-      if i > 0 { elapsed += store.plan.gap(after: list[i - 1], before: list[i]) }
-      return seconds(elapsed)
-    }
+    let offsets = store.plan.offsets(for: list)
     return VStack(alignment: .leading, spacing: 9) {
       Text("Planned times from Staggert’s launch. Apps already running are skipped.")
         .foregroundStyle(.secondary)
@@ -239,7 +270,7 @@ struct Dashboard: View {
           LazyVStack(spacing: 0) {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, a in
               HStack(spacing: 12) {
-                Text(times[i]).monospacedDigit().foregroundStyle(accent).frame(
+                Text(seconds(offsets[a.id] ?? 0)).monospacedDigit().foregroundStyle(accent).frame(
                   width: 65, alignment: .trailing)
                 icon(a)
                 Text(a.name).lineLimit(1)

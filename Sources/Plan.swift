@@ -72,3 +72,44 @@ struct Plan: Codable, Equatable {
     return rule(current) == .first ? delay : interval
   }
 }
+
+extension Plan {
+  func offsets(for list: [Entry]) -> [String: Double] {
+    var result = [String: Double]()
+    var time = 0.0
+    for i in list.indices {
+      if i > 0 { time += gap(after: list[i - 1], before: list[i]) }
+      result[list[i].id] = time
+    }
+    return result
+  }
+}
+
+struct SettingsBackup: Codable, Equatable {
+  let format: String
+  let created: Date
+  let plan: Plan
+  init(_ plan: Plan) {
+    self.format = "Staggert-1"
+    self.created = Date()
+    self.plan = plan
+  }
+  static func load(_ url: URL) throws -> SettingsBackup {
+    let attributes = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+    guard attributes.isRegularFile == true, let size = attributes.fileSize, size <= 4_000_000 else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let b = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+    let p = b.plan
+    let ids = Set(p.pinned.map(\.id))
+    guard b.format == "Staggert-1", (0...60).contains(p.delay), (0.5...15).contains(p.interval),
+      ids.count == p.pinned.count, ids == Set(p.rules.keys), p.pinned.allSatisfy({ $0.eligible }),
+      Set(p.order).count == p.order.count
+    else { throw CocoaError(.fileReadCorruptFile) }
+    return b
+  }
+  func export(to url: URL) throws {
+    try JSONEncoder().encode(self).write(to: url, options: .atomic)
+    guard try Self.load(url) == self else { throw CocoaError(.fileWriteUnknown) }
+  }
+}

@@ -36,3 +36,21 @@ let saved = try JSONEncoder().encode(p)
 let restored = try JSONDecoder().decode(Plan.self, from: saved)
 assert(restored == p)
 print("Plan tests passed")
+
+let schedule = p.offsets(for: p.queue(live))
+assert(schedule == [a.id: 0, b.id: 12, c.id: 14.5])
+let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: temporary) }
+let url = temporary.appendingPathComponent("backup.json")
+let backup = SettingsBackup(p)
+try backup.export(to: url)
+let decoded = try SettingsBackup.load(url)
+assert(decoded == backup)
+var bad = p
+bad.interval = -1
+try JSONEncoder().encode(SettingsBackup(bad)).write(to: url)
+assert((try? SettingsBackup.load(url)) == nil)
+try Data("invalid".utf8).write(to: url)
+assert((try? SettingsBackup.load(url)) == nil)
+print("Timing and backup tests passed")

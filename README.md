@@ -30,7 +30,13 @@ Move Staggert.app to Applications before opening it. The script uses a local ad 
 | If open | When it was open during the previous session and session restoration is enabled |
 | Exclude | Never |
 
+The Apps tab shows the planned time beside each app. The list runs from top to bottom. First apps run ahead of the rest. Always and If open apps share the remaining order.
+
 The default pause after the First group is 12 seconds. Other apps are scheduled 2.5 seconds apart. Times are relative to Staggert starting. macOS, other utilities and independent login items may open apps sooner. Exclusions only affect Staggert. The app skips running apps and checks bundle identifiers at saved paths. Add a moved app again to update its path.
+
+## Back up your settings
+
+Choose **About → Back Up Settings** to save a private JSON file with your rules, app paths, order and timing. To review a trusted file before applying it, choose **Restore Settings**. Staggert saves your previous settings for **Undo Restore**. The login switch, open session and launch history stay on the Mac. A backup does not install apps or change macOS Login Items.
 
 ## What gets restored
 
@@ -38,7 +44,7 @@ Staggert tracks regular Mac applications. Finder, background services and most m
 
 ## Privacy and removal
 
-Staggert stores app paths, bundle identifiers, rules, a session identifier and the most recent launch results locally in `~/Library/Application Support/Staggert`. It does not record window contents or send telemetry. Keep these files private when filing issues.
+Staggert stores app paths, bundle identifiers, rules, a session identifier and the most recent launch results locally in `~/Library/Application Support/Staggert`. It does not record window contents or send telemetry. The optional coffee button opens Ko-fi in your browser. Keep these files private when filing issues.
 
 To remove Staggert, turn off **Start at login**, quit from the gear menu, and move the app to the Trash. You can turn Apple's reopen option back on at your next restart.
 
