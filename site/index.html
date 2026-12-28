@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staggert — A calmer Mac login</title>
+<meta name="description" content="Reopen Mac apps in stages. Pick what launches first, space out the rest and preview your next login. Free and open source.">
+<link rel="icon" href="Staggert.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="plan.js"></script>
+</head>
+<body>
+<header><strong><img src="Staggert.png" width="54" height="54" alt="">Staggert</strong>
+<a href="https://ko-fi.com/samspring">Support on Ko-fi ↗</a></header>
+<main>
+<section>
+<div>
+<h1>Start your Mac<br><span>in stages.</span></h1>
+<p>Open the apps you need first. Give the rest a little breathing room. Staggert brings back your session on a schedule you control.</p>
+<div class="actions"><a class="primary" href="https://github.com/SamSpring/Staggert/releases/download/v1.3/Staggert-1.3-arm64.zip">↓ Download for Mac</a>
+<a href="https://github.com/SamSpring/Staggert">☆ Star on GitHub</a></div>
+<small>Free &amp; open source · Apple silicon · macOS 14 or later</small>
+</div>
+<div class="demo">
+<h2>Try a login schedule</h2>
+<p>Mail starts first. Adjust the pause before the other apps open.</p>
+<ol aria-live="polite">
+<li>Mail <time>0 s</time></li>
+<li>Calendar <time>12 s</time></li>
+<li>Notes <time>14.5 s</time></li>
+<li>Safari <time>17 s</time></li>
+</ol>
+<label for="pause">Pause after Mail <output for="pause">12 s</output></label>
+<input type="range" min="0" max="60" value="12" id="pause">
+</div>
+</section>
+<article>
+<div><h2>Choose what reopens</h2><p>Restore apps you left open or add ones you want every time. An app on both lists gets one launch.</p></div>
+<div><h2>Check your timing</h2><p>Preview the order in Next login. After you sign in, Last login shows which apps opened or were already running.</p></div>
+<div><h2>Keep your list private</h2><p>Your app list stays on your Mac. Back up your settings locally. Choose when to install updates in About.</p></div>
+</article>
+<details><summary>How do I set it up?</summary><p>Unzip the download, move Staggert to Applications and open it. Turn on Start at login. Review your rules, then keep Staggert running. At restart, uncheck “Reopen windows when logging back in” so macOS doesn’t open the same apps first. Each app decides which windows and tabs return.</p></details>
+<details><summary>Does Staggert change my Mac’s Login Items?</summary><p>The Start at login switch controls Staggert itself. Other Mac Login Items keep their own schedules. Staggert skips apps that are already running.</p></details>
+<footer><div>Staggert 1.3 · Signed and notarized · <a href="https://github.com/SamSpring/Staggert/releases/download/v1.3/Staggert-1.3-arm64.zip.sha256">Verify download</a></div>
+<div>Samuel Aviv / SamSpring · <a href="https://github.com/SamSpring/Staggert/issues">Support</a></div></footer>
+</main>
+</body></html>

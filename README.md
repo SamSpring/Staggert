@@ -4,9 +4,17 @@
 
 A macOS menu bar app that reopens your apps in stages after login. Put essential tools first, space out the rest and check the schedule before you restart.
 
-## Build and open
+## Download
 
-Requires macOS 14 or newer and a recent Xcode toolchain. The script builds for the current Mac. No package dependencies.
+[Download for Mac](https://samspring.github.io/Staggert/) · [Releases and checksums](https://github.com/SamSpring/Staggert/releases) · [Report an issue](https://github.com/SamSpring/Staggert/issues)
+
+The signed and notarized download supports Apple silicon on macOS 14 or later. Unzip it, move Staggert to Applications and open it.
+
+Public builds include [Sparkle](https://sparkle-project.org/). Open **About → Check for Updates** or right-click the menu bar icon. Automatic checks are on by default and can be switched off in About. Staggert waits for the launch queue to finish before starting the updater. You choose when to download and install. Both the update list and the archive are signed.
+
+## Build locally
+
+Requires macOS 14 or newer and a recent Xcode toolchain. The script builds for the current Mac. Local builds have no package dependencies and do not check for public updates.
 
 ```sh
 ./build.sh
@@ -52,7 +60,7 @@ Staggert tracks regular Mac applications. Finder, background services and most m
 
 ## Privacy and removal
 
-Staggert stores app paths, bundle identifiers, rules, a session identifier and the most recent launch results locally in `~/Library/Application Support/Staggert`. It does not record window contents or send telemetry. The optional coffee button opens Ko-fi in your browser. Keep these files private when filing issues.
+Staggert stores app paths, bundle identifiers, rules, a session identifier and the most recent launch results locally in `~/Library/Application Support/Staggert`. It does not record window contents or send telemetry. Update checks contact GitHub Pages and downloads use GitHub Releases. These requests expose normal web connection information such as your IP address and app version. System profiling is disabled. Your app list is never included. The optional coffee button opens Ko-fi in your browser. Keep these files private when filing issues.
 
 To remove Staggert, turn off **Start at login**, quit from the gear menu, and move the app to the Trash. You can turn Apple's reopen option back on at your next restart.
 
@@ -63,3 +71,7 @@ mkdir -p .build
 swiftc Sources/Plan.swift Tests/main.swift -o .build/check
 .build/check
 ```
+
+## License
+
+Copyright © 2026 Samuel Aviv / SamSpring. [MIT](LICENSE). Release builds include Sparkle and its license in the app’s Resources folder.

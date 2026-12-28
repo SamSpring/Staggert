@@ -1,0 +1,33 @@
+*{box-sizing:border-box}
+body{margin:auto;max-width:1210px;padding:0 5%;background:radial-gradient(ellipse at 82% 15%,#203775,transparent 53%),#080f24;color:#f8faff;font:17px/1.55 system-ui,sans-serif;color-scheme:dark}
+header,footer,strong,.actions,label{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:25px 0}
+strong{font-size:24px;letter-spacing:-.7px}
+a{color:inherit;text-underline-offset:4px}
+header a,.actions a{text-decoration:none;font-weight:600;font-size:15px}
+a:hover,summary:hover{color:#84ffe4}
+section,article{display:grid;align-items:center;gap:6%;grid-template-columns:1.2fr 1fr;padding:7% 0 10%}
+h1{font-size:clamp(50px,6vw,84px);line-height:1.02;letter-spacing:-.06em;margin:0}
+span{color:#65f4dc}
+p{color:#c2cde4;margin:20px 0;max-width:46ch}
+.actions{justify-content:start;margin:32px 0 13px}
+.actions a{border:1px solid #617398;padding:13px 19px;border-radius:13px}
+.actions .primary{background:#67f2da;color:#07142b;border-color:transparent}
+.primary:hover{background:#b5fff1}
+small,footer{font-size:14px;color:#b5c3df}
+.demo{padding:clamp(22px,3vw,40px);border-radius:28px;background:linear-gradient(150deg,#253e7a,#101c3a);border:1px solid #ffffff35;box-shadow:0 28px 80px #0004}
+h2{font-size:21px;letter-spacing:-.6px;margin:0}
+.demo p,article p,details p{font-size:16px;margin:8px 0 0}
+ol{margin:26px 0;padding:0;list-style:none}
+li{display:grid;grid-template-columns:80px 1fr 54px;align-items:center;gap:8px;margin:13px 0;font-size:15px}
+li:before{content:'';grid-column:2;grid-row:1;height:12px;border-radius:12px;background:linear-gradient(90deg,transparent var(--start),#5af2d3 var(--start),#88dfff calc(var(--start) + 35%),transparent calc(var(--start) + 35%)),#ffffff0f}
+time,output{color:#a6fbed;text-align:right;font-variant-numeric:tabular-nums}
+label{font-weight:600;font-size:15px}
+input{width:100%;margin:12px 0 0;accent-color:#66edd6}
+article{grid-template-columns:repeat(3,1fr);align-items:start;padding:46px 0}
+article,details,footer{border-top:1px solid #ffffff25}
+details{padding:20px 0}
+details p{max-width:80ch}
+summary{cursor:pointer;font-weight:600}
+footer{padding:28px 0 48px}
+@media(max-width:880px){section,article{grid-template-columns:1fr;gap:32px}body{max-width:640px}header{padding:16px 0}strong{font-size:20px;gap:4px}header a{font-size:13px}h1{font-size:clamp(46px,11vw,67px)}.actions a{padding:12px 14px}}
