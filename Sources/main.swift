@@ -22,7 +22,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     window.title = "Staggert"
     window.isReleasedWhenClosed = false
     window.delegate = self
-    window.contentView = NSHostingView(rootView: Dashboard(store: model))
+    let host = NSHostingView(rootView: Dashboard(store: model))
+    host.sizingOptions = []
+    window.contentView = host
     window.center()
     if !testingUI { window.setFrameAutosaveName("Staggert") }
     #if DEBUG
@@ -47,6 +49,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       let n = previewIndex
       window.appearance = NSAppearance(named: n >= 5 ? .darkAqua : .aqua)
       let host = NSHostingView(rootView: Dashboard(store: model, page: n % 5))
+      host.sizingOptions = []
       window.contentView = host
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
         if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
@@ -64,10 +67,25 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     show()
     return false
   }
+  func fitWindow() {
+    guard let window, let screen = window.screen ?? NSScreen.main else { return }
+    let visible = screen.visibleFrame
+    // Twice the former 562-point outer height, including the title bar.
+    let height = min(1124, visible.height)
+    var frame = window.frame
+    guard frame.height != height else { return }
+    frame.origin.y = min(
+      max(visible.minY, (frame.midY - height / 2).rounded()), visible.maxY - height)
+    frame.size.height = height
+    window.setFrame(frame, display: true)
+  }
+  func windowDidChangeScreen(_ notification: Notification) { fitWindow() }
+  func applicationDidChangeScreenParameters(_ notification: Notification) { fitWindow() }
   func show() {
     guard window != nil else { return }
     model.refreshLogin()
     model.snapshot()
+    fitWindow()
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
   }

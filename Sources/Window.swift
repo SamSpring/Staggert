@@ -67,7 +67,7 @@ struct Dashboard: View {
         Button("Done") { NSApp.keyWindow?.close() }.keyboardShortcut(.defaultAction)
       }
     }.padding(.horizontal, 18).padding(.vertical, 14).tint(accent)
-      .frame(width: 600, height: 530)
+      .frame(width: 600).frame(maxHeight: .infinity, alignment: .top)
       .background(Color(nsColor: .windowBackgroundColor))
   }
   func icon(_ a: Entry) -> some View {
