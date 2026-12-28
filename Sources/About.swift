@@ -108,6 +108,9 @@ struct About: View {
             Label("GitHub", systemImage: "arrow.up.right.square")
           }
         }.padding(14).panel()
+        #if PUBLIC_UPDATES
+          UpdateControls(restoring: store.restoring)
+        #endif
         VStack(alignment: .leading, spacing: 10) {
           Label("Settings", systemImage: "externaldrive").font(.headline)
           Text("Save rules, app paths, order and timing. Start at login stays with this Mac.")

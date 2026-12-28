@@ -38,6 +38,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return
       }
     #endif
+    #if PUBLIC_UPDATES
+      Updates.shared.start(after: model)
+    #endif
     if !model.launchedForRestore { show() }
   }
   #if DEBUG
@@ -96,6 +99,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       let open = menu.addItem(
         withTitle: "Open Staggert", action: #selector(displayWindow), keyEquivalent: "")
       open.target = self
+      #if PUBLIC_UPDATES
+        let check = menu.addItem(
+          withTitle: "Check for Updates…", action: #selector(checkUpdates), keyEquivalent: "")
+        check.target = self
+        menu.autoenablesItems = false
+        check.isEnabled = Updates.shared.ready
+      #endif
       menu.addItem(.separator())
       menu.addItem(
         withTitle: "Quit Staggert", action: #selector(NSApplication.terminate(_:)),
@@ -109,6 +119,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       show()
     }
   }
+  #if PUBLIC_UPDATES
+    @objc func checkUpdates() { Updates.shared.check() }
+  #endif
   @objc func displayWindow() { show() }
   func applicationWillTerminate(_ notification: Notification) {
     #if DEBUG
