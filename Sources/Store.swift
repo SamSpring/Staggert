@@ -46,6 +46,7 @@ final class Store: ObservableObject {
   @Published var restoring = false
   private(set) var launchedForRestore = false
   private var queue = [Entry]()
+  private var previousOpen = Set<String>()
   private var observed = Set<String>()
   private var frozen = false
   private var pending: DispatchWorkItem?
@@ -86,14 +87,7 @@ final class Store: ObservableObject {
       notice = ""
     } catch { notice = "Save failed. Check available disk space." }
   }
-  func move(_ a: Entry, _ offset: Int) {
-    var list = rows
-    guard let i = list.firstIndex(of: a), list.indices.contains(i + offset) else { return }
-    list.swapAt(i, i + offset)
-    let ids = list.map(\.id)
-    edit { $0.order = ids + $0.order.filter { !ids.contains($0) } }
-  }
-  @discardableResult func add() -> Bool {
+  @discardableResult func add(to source: Source) -> Bool {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.applicationBundle]
     panel.allowsMultipleSelection = true
@@ -104,7 +98,7 @@ final class Store: ObservableObject {
       let e = Entry(
         id: Bundle(url: url)?.bundleIdentifier ?? "", path: url.standardizedFileURL.path)
       if e.eligible {
-        edit { $0.set(e, .always) }
+        edit { $0.configure(e, source == .session ? .reopen : .always, in: source) }
       } else {
         notice = "Choose a standalone app other than Finder or Staggert."
       }
@@ -132,6 +126,7 @@ final class Store: ObservableObject {
       {
         try write(Snapshot(login: sessionID, apps: previous.apps), "session.json")
         launchedForRestore = true
+        previousOpen = Set(previous.apps.map(\.id))
         queue = plan.queue(previous.apps)
         observed = Set(workspace.runningApplications.compactMap(\.bundleIdentifier))
         restoring = true
@@ -210,24 +205,27 @@ final class Store: ObservableObject {
     guard restoring, !frozen else { return }
     while !queue.isEmpty {
       let app = queue.removeFirst()
-      if plan.rule(app) == .exclude {
+      let reasons = plan.sources(app, open: previousOpen)
+      if reasons.isEmpty {
         record("Excluded · " + app.name)
         continue
       }
+      let detail = app.name + " · " + reasons.map(\.rawValue).joined(separator: " + ")
       if observed.contains(app.id)
         || !NSRunningApplication.runningApplications(withBundleIdentifier: app.id).isEmpty
       {
-        record("Already running · " + app.name)
+        record("Already running · " + detail)
       } else if Bundle(url: app.url)?.bundleIdentifier != app.id {
-        record("Missing or changed · " + app.name)
+        record("Missing or changed · " + detail)
       } else {
+        observed.insert(app.id)
         let options = NSWorkspace.OpenConfiguration()
         options.activates = false
         options.createsNewApplicationInstance = false
         options.promptsUserIfNeeded = false
         workspace.openApplication(at: app.url, configuration: options) { [weak self] proc, _ in
           DispatchQueue.main.async {
-            self?.record((proc == nil ? "Failed · " : "Opened · ") + app.name)
+            self?.record((proc == nil ? "Failed · " : "Opened · ") + detail)
           }
         }
       }

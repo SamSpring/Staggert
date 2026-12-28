@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct About: View {
   @ObservedObject var store: Store
+  @State private var category: Source = .session
   @State private var review: SettingsBackup?
   @State private var feedback = ""
   @State private var failed = false
@@ -60,19 +61,24 @@ struct About: View {
           "This replaces your plan and saves the current one for undo. Only restore files you trust."
         ).fixedSize(horizontal: false, vertical: true)
         Text(
-          "\(backup.plan.rules.count) rules  ·  \(backup.plan.delay.formatted()) s pause  ·  \(backup.plan.interval.formatted()) s spacing  ·  If open \(backup.plan.automatic ? "on" : "off")"
+          "\(backup.plan.rules.count + (backup.plan.loginItems?.count ?? 0)) rules  ·  \(backup.plan.delay.formatted()) s pause  ·  \(backup.plan.interval.formatted()) s spacing  ·  If open \(backup.plan.automatic ? "on" : "off")"
         ).fontWeight(.medium)
+        Picker("Saved rules", selection: $category) {
+          ForEach(Source.allCases, id: \.self) { source in
+            Text("\(source.rawValue) · \(backup.plan.entries([],in:source).count)").tag(source)
+          }
+        }.pickerStyle(.segmented).labelsHidden()
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 8) {
-            if backup.plan.pinned.isEmpty { Text("No custom app rules") }
-            ForEach(backup.plan.rows([])) { item in
+            if backup.plan.entries([], in: category).isEmpty { Text("No custom app rules") }
+            ForEach(backup.plan.entries([], in: category)) { item in
               HStack {
                 VStack(alignment: .leading) {
                   Text(item.name).fontWeight(.medium)
                   Text(item.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer()
-                Text(backup.plan.rule(item).rawValue)
+                Text(backup.plan.rule(item, in: category).rawValue)
               }
             }
           }.padding(10).frame(maxWidth: .infinity, alignment: .leading)

@@ -10,7 +10,7 @@ enum Rule: String, Codable, CaseIterable {
     case .first: return "Start before the regular queue, even when closed."
     case .always: return "Include at every login, even when closed."
     case .reopen: return "Only reopen if running at the end of your session."
-    case .exclude: return "Never open through Staggert."
+    case .exclude: return "Turn off this source. The other list can still open the app."
     }
   }
 }
@@ -28,7 +28,18 @@ struct Entry: Identifiable, Codable, Equatable {
   }
 }
 
+enum Source: String, CaseIterable, Codable {
+  case session = "Session Restore"
+  case login = "Login Items"
+}
+struct LoginItem: Codable, Equatable {
+  var app: Entry
+  var rule: Rule
+}
+
 struct Plan: Codable, Equatable {
+  // Optional so plans saved before separate login rules still decode.
+  var loginItems: [LoginItem]?
   var rules: [String: Rule] = [:]
   var pinned: [Entry] = []
   var order: [String] = []
@@ -36,7 +47,55 @@ struct Plan: Codable, Equatable {
   var interval = 2.5
   var automatic = true
 
-  func rule(_ a: Entry) -> Rule { rules[a.id] ?? .reopen }
+  func rule(_ a: Entry, in source: Source = .session) -> Rule {
+    if source == .login { return loginItems?.first(where: { $0.app.id == a.id })?.rule ?? .exclude }
+    return rules[a.id] ?? .reopen
+  }
+  func priority(_ a: Entry) -> Int {
+    if rule(a) == .first || rule(a, in: .login) == .first { return 0 }
+    if rule(a) == .exclude && rule(a, in: .login) == .exclude { return 2 }
+    return 1
+  }
+  func sources(_ a: Entry, open: Set<String>) -> [Source] {
+    var result: [Source] = []
+    if includes(a, open: open) { result.append(.session) }
+    if rule(a, in: .login) != .exclude { result.append(.login) }
+    return result
+  }
+  mutating func configure(_ app: Entry, _ value: Rule, in source: Source) {
+    if source == .session {
+      set(app, value)
+      return
+    }
+    guard value != .reopen else { return }
+    var items = loginItems ?? []
+    let entry = LoginItem(app: app, rule: value)
+    if let i = items.firstIndex(where: { $0.app.id == app.id }) {
+      items[i] = entry
+    } else {
+      items.append(entry)
+    }
+    loginItems = items
+  }
+  mutating func remove(_ app: Entry, from source: Source) {
+    if source == .session { forget(app) } else { loginItems?.removeAll { $0.app.id == app.id } }
+  }
+  func entries(_ live: [Entry], in source: Source) -> [Entry] {
+    let sourceApps = source == .session ? live + pinned : (loginItems ?? []).map(\.app)
+    let ids = Set(sourceApps.map(\.id))
+    return rows(live).filter { ids.contains($0.id) }
+  }
+  mutating func move(_ a: Entry, by delta: Int, in source: Source, live: [Entry]) {
+    let visible = entries(live, in: source)
+    guard let i = visible.firstIndex(where: { $0.id == a.id }), visible.indices.contains(i + delta)
+    else { return }
+    let other = visible[i + delta]
+    guard priority(a) == priority(other) else { return }
+    var ids = rows(live).map(\.id)
+    guard let x = ids.firstIndex(of: a.id), let y = ids.firstIndex(of: other.id) else { return }
+    ids.swapAt(x, y)
+    order = ids + order.filter { !ids.contains($0) }
+  }
   func includes(_ a: Entry, open: Set<String>) -> Bool {
     switch rule(a) {
     case .first, .always: return true
@@ -46,16 +105,18 @@ struct Plan: Codable, Equatable {
   }
   func rows(_ live: [Entry]) -> [Entry] {
     var seen = Set<String>()
-    let all = (live + pinned).filter { $0.eligible && seen.insert($0.id).inserted }
+    let all = (live + pinned + (loginItems ?? []).map(\.app)).filter {
+      $0.eligible && seen.insert($0.id).inserted
+    }
     func weight(_ a: Entry) -> Int {
-      let group = rule(a) == .first ? 0 : (rule(a) == .exclude ? 2 : 1)
+      let group = priority(a)
       return group * (order.count + 1) + (order.firstIndex(of: a.id) ?? order.count)
     }
     return all.sorted { weight($0) < weight($1) }
   }
   func queue(_ live: [Entry]) -> [Entry] {
     let ids = Set(live.map(\.id))
-    return rows(live).filter { includes($0, open: ids) }
+    return rows(live).filter { !sources($0, open: ids).isEmpty }
   }
   mutating func set(_ a: Entry, _ value: Rule) {
     rules[a.id] = value
@@ -65,11 +126,11 @@ struct Plan: Codable, Equatable {
   mutating func forget(_ a: Entry) {
     rules.removeValue(forKey: a.id)
     pinned.removeAll { $0.id == a.id }
-    order.removeAll { $0 == a.id }
+    if loginItems?.contains(where: { $0.app.id == a.id }) != true { order.removeAll { $0 == a.id } }
   }
   func gap(after current: Entry, before next: Entry) -> Double {
-    if rule(next) == .first { return 0.5 }
-    return rule(current) == .first ? delay : interval
+    if priority(next) == 0 { return 0.5 }
+    return priority(current) == 0 ? delay : interval
   }
 }
 
@@ -90,7 +151,7 @@ struct SettingsBackup: Codable, Equatable {
   let created: Date
   let plan: Plan
   init(_ plan: Plan) {
-    self.format = "Staggert-1"
+    self.format = plan.loginItems == nil ? "Staggert-1" : "Staggert-2"
     self.created = Date()
     self.plan = plan
   }
@@ -102,7 +163,11 @@ struct SettingsBackup: Codable, Equatable {
     let b = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
     let p = b.plan
     let ids = Set(p.pinned.map(\.id))
-    guard b.format == "Staggert-1", (0...60).contains(p.delay), (0.5...15).contains(p.interval),
+    let login = p.loginItems ?? []
+    guard b.format == (p.loginItems == nil ? "Staggert-1" : "Staggert-2"),
+      login.allSatisfy({ $0.app.eligible && $0.rule != .reopen }),
+      Set(login.map { $0.app.id }).count == login.count, (0...60).contains(p.delay),
+      (0.5...15).contains(p.interval),
       ids.count == p.pinned.count, ids == Set(p.rules.keys), p.pinned.allSatisfy({ $0.eligible }),
       Set(p.order).count == p.order.count
     else { throw CocoaError(.fileReadCorruptFile) }

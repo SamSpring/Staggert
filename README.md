@@ -18,17 +18,25 @@ Move Staggert.app to Applications before opening it. The script uses a local ad 
 ## Plan the next login
 
 1. Open Staggert from Applications or click the ascending bars in the menu bar. Turn on **Start at login**. Approve it in System Settings if macOS asks.
-2. In **Apps**, choose a rule for each app. **Add apps** lets you pick apps that are currently closed. The arrows change order within a group. Changes save immediately.
+2. In **Apps**, select **Session Restore** or **Login Items**. Add apps or change a rule in the selected list. Changes save immediately.
 3. Use **Timing** to adjust the pause and spacing. Check **Next login** for a preview.
 4. Keep Staggert running. Save your work and uncheck **Reopen windows when logging back in** in the macOS restart dialog so macOS doesn't launch the same apps first.
 5. Check **Last login** for launch results. **Stop queue** cancels pending launches without closing apps.
+
+### Two lists, one launch per app
+
+**Session Restore** follows regular apps you had open at logout. You can pin rules for individual apps, including closed apps. **Login Items** holds the apps you add to start at login independently of your last session. These are managed by Staggert. Your Mac’s own Login Items remain separate.
+
+Each list has its own controls. For example, set an app to **If open** in Session Restore and **Always** in Login Items. It will open even if you quit it before logging out. Turn off its Login Items rule to restore it only when previously open. Exclude it from both lists to prevent Staggert from opening it.
+
+Both lists share one timeline. An app requested twice gets one slot, with **First** taking priority. Its other rule appears below its name. The arrows swap positions in the selected list, so moving a shared app also moves its single scheduled time in the other view.
 
 | Rule | When Staggert opens the app |
 | --- | --- |
 | First | Every login, half a second apart, before the main queue |
 | Always | Every login, in the main queue |
 | If open | When it was open during the previous session and session restoration is enabled |
-| Exclude | Never |
+| Exclude | This list never requests the app. The other list can still open it. |
 
 The Apps tab shows the planned time beside each app. The list runs from top to bottom. First apps run ahead of the rest. Always and If open apps share the remaining order.
 

@@ -5,6 +5,7 @@ struct Dashboard: View {
   @ObservedObject var store: Store
   @State var page = 0
   @State private var search = ""
+  @State var source: Source = .session
   @State private var filter = 0
   @Environment(\.colorScheme) var scheme
   var accent: Color { scheme == .dark ? Color.mint : Color(red: 0.02, green: 0.4, blue: 0.48) }
@@ -73,15 +74,33 @@ struct Dashboard: View {
   func icon(_ a: Entry) -> some View {
     Image(nsImage: workspace.icon(forFile: a.path)).resizable().frame(width: 30, height: 30)
   }
-  func group(_ a: Entry) -> Int {
-    switch store.plan.rule(a) {
-    case .first: return 0
-    case .exclude: return 2
-    default: return 1
+  func selector(_ counts: [Source: Int]) -> some View {
+    Picker("App list", selection: $source) {
+      ForEach(Source.allCases, id: \.self) { item in
+        Text("\(item.rawValue)  ·  \(counts[item] ?? 0)").tag(item)
+      }
+    }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
+      .onChange(of: source) { _, _ in
+        search = ""
+        filter = 0
+      }
+  }
+  func otherRule(_ a: Entry, ids: Set<String>) -> String {
+    guard ids.contains(a.id) else { return "" }
+    let other: Source = source == .session ? .login : .session
+    let rule = store.plan.rule(a, in: other)
+    return "  ·  " + (other == .login ? "Login " : "Session ")
+      + (rule == .exclude ? "off" : rule.rawValue)
+  }
+  func helpText() -> String {
+    if source == .login {
+      return "Login Items can launch even when you quit the app before logging out."
     }
+    if !store.plan.automatic { return "If open is disabled in Timing. First and Always still run." }
+    return "If open restores apps you left open. Each app restores its own windows."
   }
   func pacing(_ list: [Entry]) -> String {
-    let first = list.prefix { store.plan.rule($0) == .first }.count
+    let first = list.prefix { store.plan.priority($0) == 0 }.count
     let rest = list.count - first
     if list.isEmpty { return "Choose First or Always to include closed apps." }
     if first == 0 {
@@ -94,40 +113,45 @@ struct Dashboard: View {
       + seconds(store.plan.interval) + "."
   }
   var apps: some View {
-    let rows = store.rows
+    let session = store.plan.entries(store.live, in: .session)
+    let login = store.plan.entries(store.live, in: .login)
+    let rows = source == .session ? session : login
+    let otherIDs = Set((source == .session ? login : session).map(\.id))
     let list = store.upcoming
     let offsets = store.plan.offsets(for: list)
     let filtered = rows.filter { a in
       (search.isEmpty || a.name.localizedCaseInsensitiveContains(search))
         && (filter == 0
           || (filter == 1
-            ? store.plan.rule(a) == .exclude : store.plan.pinned.contains(where: { $0.id == a.id })))
+            ? store.plan.rule(a, in: source) == .exclude
+            : store.plan.rule(a, in: source) != .exclude))
     }
     return VStack(spacing: 8) {
+      selector([.session: session.count, .login: login.count])
       VStack(alignment: .leading, spacing: 4) {
         HStack {
-          Label("Apps start from top to bottom", systemImage: "arrow.down").font(.headline)
+          Label("Launch order runs top to bottom", systemImage: "arrow.down").font(.headline)
           Spacer()
-          Text("Times from Staggert’s launch").foregroundStyle(.secondary)
+          Text("Time from Staggert’s launch").foregroundStyle(.secondary)
         }
-        Text(pacing(list)).foregroundStyle(.secondary)
+        Text(helpText()).foregroundStyle(.secondary)
       }.frame(maxWidth: .infinity, alignment: .leading)
 
       HStack {
         TextField("Find an app", text: $search).textFieldStyle(.roundedBorder)
         Picker("Show", selection: $filter) {
           Text("All").tag(0)
-          Text("Edited").tag(2)
+          Text("Enabled").tag(2)
           Text("Excluded").tag(1)
         }.labelsHidden().pickerStyle(.segmented).fixedSize()
         Button {
-          if store.add() {
+          if store.add(to: source) {
             search = ""
             filter = 2
           }
         } label: {
           Label("Add apps", systemImage: "plus")
-        }.help("Choose apps to always open")
+        }.help(source == .login ? "Add a login item" : "Add an If open rule")
       }
       if filtered.isEmpty {
         empty(
@@ -142,25 +166,23 @@ struct Dashboard: View {
                 icon(a)
                 VStack(alignment: .leading, spacing: 1) {
                   Text(a.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(a.path)
-                  Text(
-                    offsets[a.id].map(seconds)
-                      ?? (store.plan.rule(a) == .exclude ? "Excluded" : "Not queued")
-                  )
-                  .font(.caption.monospacedDigit()).foregroundStyle(accent)
+                  let time = offsets[a.id].map(seconds) ?? "Not queued"
+                  Text(time + otherRule(a, ids: otherIDs))
+                    .font(.caption.monospacedDigit()).foregroundStyle(accent).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let i = rows.firstIndex(of: a) {
                   HStack(spacing: 5) {
                     ForEach([-1, 1], id: \.self) { delta in
                       Button {
-                        store.move(a, delta)
+                        store.edit { $0.move(a, by: delta, in: source, live: store.live) }
                       } label: {
                         Image(systemName: delta == -1 ? "chevron.up" : "chevron.down").frame(
                           width: 16, height: 24)
                       }.buttonStyle(.plain)
                         .disabled(
                           !search.isEmpty || filter != 0 || !rows.indices.contains(i + delta)
-                            || group(rows[i + delta]) != group(a)
+                            || store.plan.priority(rows[i + delta]) != store.plan.priority(a)
                         )
                         .help(delta == -1 ? "Move earlier" : "Move later")
                         .accessibilityLabel("Move \(a.name) " + (delta == -1 ? "earlier" : "later"))
@@ -170,34 +192,39 @@ struct Dashboard: View {
                 Picker(
                   a.name,
                   selection: Binding(
-                    get: { store.plan.rule(a) }, set: { v in store.edit { $0.set(a, v) } })
+                    get: { store.plan.rule(a, in: source) },
+                    set: { v in store.edit { $0.configure(a, v, in: source) } })
                 ) {
-                  ForEach(Rule.allCases, id: \.self) { r in Text(r.rawValue).tag(r).help(r.hint) }
+                  ForEach(Rule.allCases.filter { source == .session || $0 != .reopen }, id: \.self)
+                  { r in Text(r.rawValue).tag(r).help(r.hint) }
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 278)
                 Button {
-                  store.edit { $0.forget(a) }
+                  store.edit { $0.remove(a, from: source) }
                 } label: {
-                  Image(systemName: "arrow.uturn.backward.circle").frame(width: 18, height: 23)
+                  Image(
+                    systemName: source == .login ? "minus.circle" : "arrow.uturn.backward.circle"
+                  ).frame(width: 18, height: 23)
                 }
-                .buttonStyle(.plain).help("Clear this rule and restore the default")
-                .accessibilityLabel("Reset " + a.name)
-                .disabled(store.plan.rules[a.id] == nil && !store.plan.order.contains(a.id))
+                .buttonStyle(.plain).help(
+                  source == .login ? "Remove this login item" : "Reset the session rule to If open"
+                )
+                .accessibilityLabel((source == .login ? "Remove login item " : "Reset ") + a.name)
+                .disabled(
+                  source == .session && store.plan.rules[a.id] == nil
+                    && !store.plan.order.contains(a.id))
               }.padding(.horizontal, 9).frame(height: 44)
               if a.id != filtered.last?.id { Divider().padding(.leading, 46) }
             }
           }
-        }.panel()
+        }.panel().id(source)
       }
-      Text(
-        store.plan.automatic
-          ? "Always runs every login. If open runs only if the app was open at logout."
-          : "If open is off in Timing. Only First and Always apps are scheduled."
-      )
-      .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+      Text("Both lists share one schedule. If both request an app, it opens once.")
+        .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       HStack {
-        Text("macOS login items can start early, even if excluded.").foregroundStyle(.secondary)
+        Text("Other launchers can start apps independently.").foregroundStyle(.secondary)
         Spacer()
-        Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(.link)
+        Button("macOS Login Items…") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(
+          .link)
       }
     }
   }
@@ -258,9 +285,19 @@ struct Dashboard: View {
     }
   }
   var preview: some View {
-    let list = store.upcoming
-    let offsets = store.plan.offsets(for: list)
+    let all = store.upcoming
+    let offsets = store.plan.offsets(for: all)
+    let open = Set(store.live.map(\.id))
+    let grouped = Dictionary(
+      uniqueKeysWithValues: Source.allCases.map { category in
+        (category, all.filter { store.plan.sources($0, open: open).contains(category) })
+      })
+    let list = grouped[source] ?? []
     return VStack(alignment: .leading, spacing: 9) {
+      selector(grouped.mapValues { $0.count })
+      Text(pacing(all)).font(.headline)
+      Text("Shared apps appear in both previews at the same time and open once.").foregroundStyle(
+        .secondary)
       Text("Planned times from Staggert’s launch. Apps already running are skipped.")
         .foregroundStyle(.secondary)
       if list.isEmpty {
@@ -276,13 +313,14 @@ struct Dashboard: View {
                 Text(a.name).lineLimit(1)
                 Spacer()
                 Text(
-                  fileManager.fileExists(atPath: a.path) ? store.plan.rule(a).rawValue : "Missing"
+                  fileManager.fileExists(atPath: a.path)
+                    ? store.plan.rule(a, in: source).rawValue : "Missing"
                 ).foregroundStyle(.secondary)
               }.frame(height: 42).padding(.horizontal, 12)
               if i + 1 < list.count { Divider() }
             }
           }
-        }.panel()
+        }.panel().id(source)
       }
     }
   }
