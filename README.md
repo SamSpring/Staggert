@@ -1,0 +1,51 @@
+<img src="Resources/Staggert.png" width="100" alt="Staggert icon">
+
+# Staggert
+
+A macOS menu bar app that reopens your apps in stages after login. Put essential tools first, space out the rest and check the schedule before you restart.
+
+## Build and open
+
+Requires macOS 14 or newer and a recent Xcode toolchain. The script builds for the current Mac. No package dependencies.
+
+```sh
+./build.sh
+open .build
+```
+
+Move Staggert.app to Applications before opening it. The script uses a local ad hoc signature by default. For a stable signing identity, set `SIGN_IDENTITY` to your code signing identity when running the script.
+
+## Plan the next login
+
+1. Open Staggert from Applications or click the ascending bars in the menu bar. Turn on **Start at login**. Approve it in System Settings if macOS asks.
+2. In **Apps**, choose a rule for each app. **Add apps** lets you pick apps that are currently closed. The arrows change order within a group. Changes save immediately.
+3. Use **Timing** to adjust the pause and spacing. Check **Next login** for a preview.
+4. Keep Staggert running. Save your work and uncheck **Reopen windows when logging back in** in the macOS restart dialog so macOS doesn't launch the same apps first.
+5. Check **Last login** for launch results. **Stop queue** cancels pending launches without closing apps.
+
+| Rule | When Staggert opens the app |
+| --- | --- |
+| First | Every login, half a second apart, before the main queue |
+| Always | Every login, in the main queue |
+| If open | When it was open during the previous session and session restoration is enabled |
+| Exclude | Never |
+
+The default pause after the First group is 12 seconds. Other apps are scheduled 2.5 seconds apart. Times are relative to Staggert starting. macOS, other utilities and independent login items may open apps sooner. Exclusions only affect Staggert. The app skips running apps and checks bundle identifiers at saved paths. Add a moved app again to update its path.
+
+## What gets restored
+
+Staggert tracks regular Mac applications. Finder, background services and most menu bar utilities are outside automatic tracking. You can add standalone menu bar apps manually. The snapshot updates after a short delay, so very recent changes may be missed. Each app controls its own documents, windows and tabs. Launch results do not guarantee that an app finished loading.
+
+## Privacy and removal
+
+Staggert stores app paths, bundle identifiers, rules, a session identifier and the most recent launch results locally in `~/Library/Application Support/Staggert`. It does not record window contents or send telemetry. Keep these files private when filing issues.
+
+To remove Staggert, turn off **Start at login**, quit from the gear menu, and move the app to the Trash. You can turn Apple's reopen option back on at your next restart.
+
+## Check the scheduling rules
+
+```sh
+mkdir -p .build
+swiftc Sources/Plan.swift Tests/main.swift -o .build/check
+.build/check
+```
