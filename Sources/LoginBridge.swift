@@ -6,6 +6,14 @@ struct NativeLogin: Codable, Equatable {
   let path: String
   let hidden: Bool
 
+  // The transfer script addresses items by name. Include hidden rows when
+  // checking for collisions so an ambiguous row never starts a transfer.
+  func isUnique(in items: [NativeLogin]) -> Bool {
+    !name.isEmpty && items.filter {
+      $0.path == path || $0.name.caseInsensitiveCompare(name) == .orderedSame
+    } == [self]
+  }
+
   var app: Entry? {
     let url = URL(fileURLWithPath: path)
     guard !hidden, path.hasPrefix("/"), path == url.standardizedFileURL.path,
@@ -20,9 +28,11 @@ struct NativeLogin: Codable, Equatable {
 }
 
 enum LoginFailure: LocalizedError {
-  case access, conflict, save, disabled, unavailable
+  case access, conflict, save, disabled, unavailable, incomplete, temporary
   var errorDescription: String? {
     switch self {
+    case .incomplete: return "Couldn’t verify the full list. Review macOS Login Items and scan again."
+    case .temporary: return "System Events didn’t respond. Try scanning again shortly."
     case .access: return "Check System Events access in Privacy & Security → Automation, then retry."
     case .conflict: return "The login item changed or could not be verified. Review macOS Login Items."
     case .save: return "Couldn’t verify your saved plan. Check available storage."
@@ -45,7 +55,6 @@ struct LoginBridge {
       });
     }
     const before = snapshot();
-    if (argv[0] === "read") return JSON.stringify(before);
     const path = argv[1], name = argv[2];
     const matches = before.filter(function (i) { return i.path === path; });
     if (argv[0] === "add" && matches.length === 0) {
@@ -61,7 +70,7 @@ struct LoginBridge {
   }
   """#
 
-  static func run(_ action: String = "read", _ path: String = "", _ name: String = "") async throws -> [NativeLogin] {
+  static func run(_ action: String, _ path: String, _ name: String = "") async throws -> [NativeLogin] {
     try await Task.detached(priority: .utility) {
       let task = Process()
       task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
@@ -77,7 +86,7 @@ struct LoginBridge {
       task.waitUntilExit()
       guard task.terminationStatus == 0,
         let result = try? JSONDecoder().decode([NativeLogin].self, from: data)
-      else { throw action == "read" ? LoginFailure.access : LoginFailure.conflict }
+      else { throw LoginFailure.conflict }
       return result
     }.value
   }

@@ -42,6 +42,7 @@ final class Store: ObservableObject {
   @Published var busy = false
   @Published var nativeItems = [NativeLogin]()
   @Published var transferInfo = ""
+  private let retryMessage = "System Events is busy. Staggert will retry automatically."
   @Published var monitorPaused = false
   @Published var plan = Plan()
   @Published var live = [Entry]()
@@ -58,10 +59,42 @@ final class Store: ObservableObject {
   private var saved: [Entry]?
   private var writable = false
   private let service = SMAppService.mainApp
+  private lazy var monitor = LoginMonitor(
+    maintenance: { [weak self] in
+      self?.refreshLogin()
+      self?.snapshot()
+    },
+    check: { [weak self] in self?.checkForNewItems() ?? false })
   var rows: [Entry] { plan.rows(live) }
   var upcoming: [Entry] { plan.queue(live) }
   var needsApproval: Bool { !testingUI && service.status == .requiresApproval }
-  func refreshLogin() { if !testingUI { login = service.status == .enabled } }
+  func refreshLogin() {
+    guard !testingUI else { return }
+    let enabled = service.status == .enabled
+    if login != enabled { login = enabled }
+    updateMonitoring()
+  }
+
+  private var canManage: Bool {
+    writable && login && plan.ownership.automatic && !locked && !monitorPaused
+      && !testingUI && !frozen && !restoring
+  }
+
+  private func updateMonitoring(justScanned: Bool = false) {
+    guard writable, !testingUI else { return }
+    if frozen { monitor.stop(); return }
+    monitor.configure(enabled: canManage, busy: busy || restoring, justScanned: justScanned)
+  }
+
+  func openedLogin() {
+    refreshLogin()
+    if canManage { monitor.catchUp(openingLogin: true) }
+  }
+
+  func shutdown() {
+    pending?.cancel()
+    monitor.stop()
+  }
   func toggleLogin(_ on: Bool) {
     if testingUI {
       login = on
@@ -140,7 +173,7 @@ final class Store: ObservableObject {
         record("Login · " + Date().formatted(date: .abbreviated, time: .shortened))
         advance()
       } else {
-        snapshot()
+        snapshot(live)
       }
     } catch {
       writable = false
@@ -169,28 +202,36 @@ final class Store: ObservableObject {
     _ = center.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main)
     { [weak self] _ in
       self?.frozen = true
-      self?.pending?.cancel()
+      self?.shutdown()
       DispatchQueue.main.asyncAfter(deadline: .now() + 180) {
         self?.frozen = false
         self?.restoring = false
         self?.schedule()
+        self?.refreshLogin()
       }
     }
-    let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-      self?.schedule()
-      self?.checkForNewItems()
+    for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+      _ = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        guard let self, !self.frozen, !self.restoring else { return }
+        self.refreshLogin()
+        self.schedule()
+        if self.canManage { self.monitor.catchUp() }
+      }
     }
-    timer.tolerance = 6
+    updateMonitoring()
   }
   func schedule() {
+    guard writable, !frozen, !restoring else { return }
     pending?.cancel()
     let item = DispatchWorkItem { [weak self] in self?.snapshot() }
     pending = item
     DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: item)
   }
-  func snapshot() {
+  func snapshot(_ current: [Entry]? = nil) {
     guard writable, !frozen, !restoring else { return }
-    let list = runningApps()
+    pending?.cancel()
+    pending = nil
+    let list = current ?? runningApps()
     if list != live { live = list }
     guard list != saved else { return }
     do {
@@ -207,6 +248,7 @@ final class Store: ObservableObject {
     restoring = false
     record("Stopped by you")
     schedule()
+    updateMonitoring()
   }
   private func advance() {
     guard restoring, !frozen else { return }
@@ -244,6 +286,7 @@ final class Store: ObservableObject {
     }
     restoring = false
     schedule()
+    updateMonitoring()
   }
 }
 
@@ -270,10 +313,11 @@ extension Store {
     plan.fixedLaunches.filter { !plan.onMac($0) && !plan.ownership.protects($0) }
   }
 
-  func checkForNewItems() {
-    guard plan.ownership.automatic, !locked, !busy, !restoring, !frozen, !testingUI,
-      service.status == .enabled, !monitorPaused else { return }
+  private func checkForNewItems() -> Bool {
+    guard canManage, !busy else { return false }
+    guard service.status == .enabled else { refreshLogin(); return false }
     transfer(.checkNew)
+    return true
   }
 
   private func commitLogin(_ update: (inout Plan) -> Void) throws {
@@ -292,6 +336,7 @@ extension Store {
         p.ownership.exceptions.removeAll { $0.id == app.id || $0.path == app.path }
         if keep { p.ownership.exceptions.append(app) }
       }
+      if !keep && canManage { monitor.requestCheck() }
     } catch { transferInfo = error.localizedDescription }
   }
 
@@ -299,7 +344,9 @@ extension Store {
     guard !busy else { return }
     do {
       try commitLogin { $0.ownership.automatic = false }
-      transferInfo = "Automatic import is off."
+      monitorPaused = false
+      updateMonitoring()
+      transferInfo = "Automatic management of new login items is off."
     } catch { transferInfo = error.localizedDescription }
   }
 
@@ -308,9 +355,22 @@ extension Store {
       transferInfo = LoginFailure.unavailable.localizedDescription
       return
     }
+    let automatic: Bool
+    if case .checkNew = task { automatic = true } else { automatic = false }
+    guard !automatic || canManage else { return }
     busy = true
+    updateMonitoring()
     Task { @MainActor in
-      defer { busy = false }
+      var changed = false
+      var retry = false
+      var reset = false
+      var rescan = false
+      defer {
+        if automatic { monitor.finish(changed: changed, retry: retry) }
+        busy = false
+        updateMonitoring(justScanned: reset)
+        if rescan && canManage { monitor.requestCheck(delay: 12) }
+      }
       var current = ""
       var skipped = [String]()
       defer {
@@ -325,12 +385,19 @@ extension Store {
           transferInfo = "Restored the rule for " + app.name + ". Check macOS for duplicate entries."
           return
         }
-        nativeItems = try await LoginBridge.run()
+        let items = try await LoginReader.shared.read(automatic: automatic)
+        guard !frozen, !restoring else { throw LoginFailure.unavailable }
+        if automatic && (!canManage || service.status != .enabled) { refreshLogin(); return }
+        changed = items != nativeItems
+        if changed { nativeItems = items }
+        reset = monitorPaused
         monitorPaused = false
+        if transferInfo == retryMessage { transferInfo = "" }
         switch task {
         case .release: return
         case .scan:
           transferInfo = "System Events reported \(nativeItems.count) login items."
+          rescan = canManage && !plan.candidates(nativeItems.compactMap(\.app)).isEmpty
         case .enable:
           guard !locked, service.status == .enabled else { throw LoginFailure.disabled }
           try commitLogin { p in
@@ -339,6 +406,7 @@ extension Store {
             }
             p.ownership.automatic = true
           }
+          reset = true
           Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) }
           transferInfo = "Watching for new apps. Existing Mac items stay where they are."
         case .send:
@@ -352,7 +420,7 @@ extension Store {
             do { try await giveToMac(app) }
             catch LoginFailure.conflict {
               skipped.append(app.name)
-              nativeItems = try await LoginBridge.run()
+              nativeItems = try await LoginReader.shared.read(automatic: false)
             }
           }
           let count = plan.ownership.handedOff.count
@@ -367,6 +435,13 @@ extension Store {
           guard !apps.isEmpty else { return }
           for app in apps {
             current = app.name
+            if automatic {
+              guard canManage, service.status == .enabled else { refreshLogin(); return }
+              guard let item = uniqueItem(app), item.isUnique(in: nativeItems) else {
+                transferInfo = "Left \(app.name) in macOS. Check for duplicate login items."
+                continue
+              }
+            }
             if case .checkNew = task, let last = plan.ownership.lastImport[app.id],
               Date().timeIntervalSince(last) < 3600 {
               try commitLogin { $0.ownership.exceptions.append(app) }
@@ -378,7 +453,7 @@ extension Store {
             catch LoginFailure.conflict {
               guard case .bringBack = task else { throw LoginFailure.conflict }
               skipped.append(app.name)
-              nativeItems = try await LoginBridge.run()
+              nativeItems = try await LoginReader.shared.read(automatic: false)
               continue
             }
             if case .checkNew = task { notifyTransfer("Moved " + app.name + " to Staggert.") }
@@ -388,10 +463,15 @@ extension Store {
           transferInfo = "Moved \(names) to Staggert."
         }
       } catch {
+        if automatic, case LoginFailure.temporary = error {
+          retry = true
+          transferInfo = retryMessage
+          return
+        }
         transferInfo = (current.isEmpty ? "" : current + " · ") + error.localizedDescription
         if case .checkNew = task {
           monitorPaused = true
-          notifyTransfer("Automatic import paused. Check Login in Staggert.")
+          notifyTransfer("Automatic management paused. Check Login in Staggert.")
         }
       }
     }
@@ -426,13 +506,13 @@ extension Store {
     }
     guard !plan.ownership.protects(app),
       !plan.rows([]).contains(where: { $0.id == app.id && $0.path != app.path }),
-      let item = uniqueItem(app) else { throw LoginFailure.conflict }
+      let item = uniqueItem(app), item.isUnique(in: nativeItems) else { throw LoginFailure.conflict }
     let previous = plan
-    try commitLogin { p in
-      p.takeOver(app)
-      p.ownership.lastImport[app.id] = Date()
-    }
-    guard plan.queue([]).contains(app) else { throw LoginFailure.save }
+    var updated = previous
+    updated.takeOver(app)
+    updated.ownership.lastImport[app.id] = Date()
+    guard updated.queue([]).contains(app) else { throw LoginFailure.save }
+    try commitLogin { $0 = updated }
     do {
       guard service.status == .enabled else { throw LoginFailure.disabled }
       nativeItems = try await LoginBridge.run("remove", app.path, item.name)
@@ -440,7 +520,7 @@ extension Store {
       transferInfo = "Moved " + app.name + " to Staggert."
     } catch {
       // Roll back only if the original registration is confirmed to still exist.
-      if let fresh = try? await LoginBridge.run() {
+      if let fresh = try? await LoginReader.shared.read(automatic: true) {
         nativeItems = fresh
         if uniqueItem(app) == item { try commitLogin { $0 = previous } }
       }

@@ -5,6 +5,7 @@
 - Choose Open Staggert for the full window. Right-click still offers updates and Quit.
 - In Login, hand First and Always apps to macOS and bring them back with their order intact. If open stays with Session Restore.
 - Optionally import new Open at Login apps automatically. Existing items become exceptions. This requires System Events permission and leaves hidden items and background services alone.
+- Staggert groups nearby changes into one check and uses occasional backup checks to catch missed changes. Choose Scan macOS in Login to check right away.
 
 Install from **About → Check for Updates** in Staggert 1.3 or unzip **Staggert-1.4-arm64.zip** and move Staggert to Applications after quitting the previous version. Your saved rules carry over.
 

@@ -46,13 +46,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
   #if DEBUG
     func render() {
-      guard previewIndex < 10 else {
+      let pageCount = 6
+      guard previewIndex < 2 * pageCount else {
         NSApp.terminate(nil)
         return
       }
       let n = previewIndex
-      window.appearance = NSAppearance(named: n >= 5 ? .darkAqua : .aqua)
-      let host = NSHostingView(rootView: Dashboard(store: model, page: n % 5))
+      window.appearance = NSAppearance(named: n >= pageCount ? .darkAqua : .aqua)
+      let host = NSHostingView(rootView: Dashboard(store: model, page: n % pageCount))
       host.sizingOptions = []
       window.contentView = host
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
@@ -139,6 +140,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   #endif
   @objc func displayWindow() { show() }
   func applicationWillTerminate(_ notification: Notification) {
+    model.shutdown()
     #if DEBUG
       if testingUI { try? FileManager.default.removeItem(at: storage) }
     #endif

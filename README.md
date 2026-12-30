@@ -18,7 +18,9 @@ Public builds include [Sparkle](https://sparkle-project.org/). Open **About → 
 
 Open **Login** and choose **Hand off to macOS** to move eligible **First** and **Always** apps from both lists to Open at Login without delays. **Bring back to Staggert** restores their rules and order and removes matching macOS entries, including existing matches. **If open** stays with Session Restore. While a handoff is active, rule editing and automatic imports pause. Review any skipped apps before retrying.
 
-**Automatically manage new login items** is off by default. When enabled, Staggert checks roughly once a minute while running with Start at login on. Existing visible apps become exceptions. New eligible apps in Applications get an **Always** rule unless already scheduled. Staggert verifies the saved plan before removing the macOS entry. Apps that register again within an hour become exceptions. Check **Detected** for manual imports.
+**Automatically manage new login items** is off by default. When you turn it on, existing visible apps become exceptions. New eligible apps in Applications get an **Always** rule unless already scheduled. Staggert verifies the saved plan before removing the macOS entry. Apps that register again within an hour become exceptions.
+
+With **Start at login** on, Staggert listens for changes while it runs. It waits briefly for macOS to finish updating, then asks System Events for the login list. It uses a folder change as a hint without reading the system database. There’s no separate monitoring app. A flexible backup check runs roughly every 30 minutes, or about every 15 minutes if the signal is unavailable or unreliable. Changes just before logout may still take effect through macOS at the next login. Choose **Scan macOS** to check now and review the **Detected** list.
 
 These controls require permission to use System Events. Only direct login items it can read are supported. Hidden items, embedded helpers and background services stay separate. Exceptions and handoff state stay on this Mac.
 
@@ -88,6 +90,8 @@ To keep your scheduled apps starting after uninstalling, hand them off to macOS 
 mkdir -p .build
 swiftc Sources/Plan.swift Tests/main.swift -o .build/check
 .build/check
+swiftc Sources/{Plan,LoginMonitor,LoginBridge,LoginReader}.swift Tests/Monitoring.swift -o .build/monitor-check
+.build/monitor-check
 ```
 
 ## License

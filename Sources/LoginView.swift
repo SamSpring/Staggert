@@ -54,11 +54,12 @@ struct LoginView: View {
           get: { ownership.automatic },
           set: { enabled in
             if enabled {
-              review(.enable, "Check once a minute while Staggert runs. Move new, visible apps to Always and remove their macOS entries. Existing apps stay in Exceptions. Some helpers cannot be detected.")
+              review(.enable, "Staggert checks after changes and occasionally in the background. It adds new eligible apps to Always and removes their macOS entries. Existing apps stay in Exceptions. Helpers stay with macOS.")
             } else { store.stopImporting() }
           })).toggleStyle(.switch).font(.headline).disabled((store.locked || !store.login) && !ownership.automatic)
-        Text(store.monitorPaused ? "Import paused. Check permissions and scan macOS to resume." : store.locked ? "Import paused. Bring apps back before editing their rules." :
+        Text(store.monitorPaused ? "Paused. Review the message below, then scan macOS to retry." : store.locked ? "Paused. Bring apps back before editing their rules." :
           !store.login ? "Enable Start at login to manage new apps or bring them back." :
+          ownership.automatic ? "Checks after changes and periodically while Staggert runs. Helpers stay in macOS." :
           "Uses System Events with your permission. Background services stay untouched.")
           .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }.frame(maxWidth: .infinity, alignment: .leading).padding(12).panel()
@@ -124,6 +125,7 @@ struct LoginView: View {
         Button("macOS Login Items…") { SMAppService.openSystemSettingsLoginItems() }
       }
     }.disabled(store.busy || store.restoring)
+      .onAppear { store.openedLogin() }
       .alert("Change login management?", isPresented: Binding(
         get: { confirm != nil }, set: { if !$0 { confirm = nil } }
       ), presenting: confirm) { task in
