@@ -5,6 +5,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let model = Store()
   var item: NSStatusItem!
   var window: NSWindow!
+  let popup = NSPopover()
   var previewIndex = 0
   func applicationDidFinishLaunching(_ notification: Notification) {
     model.start()
@@ -86,6 +87,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   func applicationDidChangeScreenParameters(_ notification: Notification) { fitWindow() }
   func show() {
     guard window != nil else { return }
+    popup.performClose(nil)
     model.refreshLogin()
     model.snapshot()
     fitWindow()
@@ -95,6 +97,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   func windowDidBecomeKey(_ notification: Notification) { model.refreshLogin() }
   @objc func toggle() {
     if NSApp.currentEvent?.type == .rightMouseUp {
+      popup.performClose(nil)
       let menu = NSMenu()
       let open = menu.addItem(
         withTitle: "Open Staggert", action: #selector(displayWindow), keyEquivalent: "")
@@ -113,10 +116,18 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       if let button = item.button {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
       }
-    } else if window.isKeyWindow {
-      window.close()
-    } else {
-      show()
+    } else if popup.isShown {
+      popup.performClose(nil)
+    } else if let button = item.button {
+      model.refreshLogin()
+      model.snapshot()
+      let height = button.window?.screen?.visibleFrame.height ?? 600
+      let capacity = max(1, min(7, Int((height - 240) / 44)))
+      let view = QuickMenu(store: model, capacity: capacity, openWindow: { [weak self] in self?.show() })
+      popup.contentViewController = NSHostingController(rootView: view)
+      popup.behavior = .transient
+      popup.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+      popup.contentViewController?.view.window?.makeKey()
     }
   }
   #if PUBLIC_UPDATES

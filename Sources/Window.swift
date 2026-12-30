@@ -85,13 +85,6 @@ struct Dashboard: View {
         filter = 0
       }
   }
-  func otherRule(_ a: Entry, ids: Set<String>) -> String {
-    guard ids.contains(a.id) else { return "" }
-    let other: Source = source == .session ? .login : .session
-    let rule = store.plan.rule(a, in: other)
-    return "  ·  " + (other == .login ? "Login " : "Session ")
-      + (rule == .exclude ? "off" : rule.rawValue)
-  }
   func helpText() -> String {
     if source == .login {
       return "Login Items can launch even when you quit the app before logging out."
@@ -167,7 +160,7 @@ struct Dashboard: View {
                 VStack(alignment: .leading, spacing: 1) {
                   Text(a.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(a.path)
                   let time = offsets[a.id].map(seconds) ?? "Not queued"
-                  Text(time + otherRule(a, ids: otherIDs))
+                  Text(time + otherRule(a, ids: otherIDs, source: source, plan: store.plan))
                     .font(.caption.monospacedDigit()).foregroundStyle(accent).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -189,15 +182,7 @@ struct Dashboard: View {
                     }
                   }
                 }
-                Picker(
-                  a.name,
-                  selection: Binding(
-                    get: { store.plan.rule(a, in: source) },
-                    set: { v in store.edit { $0.configure(a, v, in: source) } })
-                ) {
-                  ForEach(Rule.allCases.filter { source == .session || $0 != .reopen }, id: \.self)
-                  { r in Text(r.rawValue).tag(r).help(r.hint) }
-                }.labelsHidden().pickerStyle(.segmented).frame(width: 278)
+                RulePicker(store: store, app: a, source: source).frame(width: 278)
                 Button {
                   store.edit { $0.remove(a, from: source) }
                 } label: {
@@ -243,9 +228,6 @@ struct Dashboard: View {
       Text(seconds(store.plan[keyPath: key])).monospacedDigit().fontWeight(.medium).frame(
         width: 52, alignment: .trailing)
     }
-  }
-  func seconds(_ n: Double) -> String {
-    n.formatted(.number.precision(.fractionLength(0...1))) + " s"
   }
   var timing: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -358,4 +340,16 @@ extension View {
     )
     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.1)))
   }
+}
+
+func seconds(_ n: Double) -> String {
+  n.formatted(.number.precision(.fractionLength(0...1))) + " s"
+}
+
+func otherRule(_ a: Entry, ids: Set<String>, source: Source, plan: Plan) -> String {
+  guard ids.contains(a.id) else { return "" }
+  let other: Source = source == .session ? .login : .session
+  let rule = plan.rule(a, in: other)
+  return "  ·  " + (other == .login ? "Login " : "Session ")
+    + (rule == .exclude ? "off" : rule.rawValue)
 }

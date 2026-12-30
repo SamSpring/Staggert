@@ -1,3 +1,11 @@
+## Staggert 1.4
+
+- Click the menu bar icon to see Session Restore and Login Items. Search either list or step through a page at a time.
+- Change an app’s rule and see its scheduled time immediately. Both views use the same settings and each app opens at most once per queue.
+- Choose Open Staggert for the full window. Right-click still offers updates and Quit.
+
+Install from **About → Check for Updates** in Staggert 1.3 or unzip **Staggert-1.4-arm64.zip** and move Staggert to Applications after quitting the previous version. Your saved rules carry over.
+
 ## Staggert 1.3
 
 The first signed public download for Apple silicon Macs running macOS 14 or later.
