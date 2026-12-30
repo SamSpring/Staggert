@@ -1,6 +1,11 @@
 name: Publish Staggert website
 on:
   workflow_dispatch:
+    inputs:
+      use_arm:
+        description: Use GitHub's standard ARM Linux runners if the usual queue is slow
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -9,7 +14,7 @@ concurrency:
 jobs:
   prepare:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.use_arm && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v6
       - name: Require validated public download
@@ -20,7 +25,7 @@ jobs:
           path: site
   deploy:
     needs: prepare
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.use_arm && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     permissions:
       pages: write
       id-token: write
