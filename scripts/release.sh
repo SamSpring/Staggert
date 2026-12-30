@@ -35,7 +35,7 @@ ditto --noextattr --norsrc "$sdk/Sparkle.framework" "$fw"
 for target in "$fw"/Versions/B/{XPCServices/Downloader.xpc,XPCServices/Installer.xpc,Autoupdate,Updater.app} "$fw"; do
   codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp --preserve-metadata=entitlements "$target"
 done
-codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp "$app"
+codesign --force --entitlements Resources/Automation.entitlements --sign "$SIGN_IDENTITY" --options runtime --timestamp "$app"
 codesign --verify --strict --deep "$app"
 ditto -c -k --keepParent "$app" "$out/upload.zip"
 ditto -x -k "$out/upload.zip" "$out/check"

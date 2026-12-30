@@ -11,6 +11,7 @@ struct QuickMenu: View {
   var status: String {
     if !store.notice.isEmpty { return store.notice }
     if store.needsApproval { return "Allow Staggert in Login Items." }
+    if store.locked { return "Handoff active · See Login" }
     if !store.login { return "Start at login is off" }
     if !store.plan.automatic { return "If open is off in Timing" }
     return "Next login · \(store.upcoming.count) queued"
@@ -61,12 +62,12 @@ struct QuickMenu: View {
             Image(nsImage: workspace.icon(forFile: app.path)).resizable().frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 2) {
               Text(app.name).fontWeight(.medium).truncationMode(.middle).help(app.path)
-              let time = offsets[app.id].map(seconds) ?? "Not queued"
+              let time = store.plan.onMac(app) ? "macOS" : offsets[app.id].map(seconds) ?? "Not queued"
               Text(time + otherRule(app, ids: other, source: source, plan: store.plan))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }.lineLimit(1)
             Spacer(minLength: 0)
-            RulePicker(store: store, app: app, source: source).controlSize(.small).frame(width: 224)
+            RulePicker(store: store, app: app, source: source).controlSize(.small).frame(width: 224).disabled(store.locked || store.busy)
           }.frame(height: 43)
           if app.id != visible.last?.id { Divider().padding(.leading, 36) }
         }

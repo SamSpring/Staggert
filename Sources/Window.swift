@@ -21,10 +21,11 @@ struct Dashboard: View {
         Spacer()
         if store.restoring { Button("Stop queue", action: store.stop) }
         Toggle("Start at login", isOn: Binding(get: { store.login }, set: store.toggleLogin))
-          .toggleStyle(.switch)
+          .toggleStyle(.switch).disabled(store.busy)
       }
       Picker("View", selection: $page) {
         Text("Apps").tag(0)
+        Text("Login").tag(5)
         Text("Timing").tag(1)
         Text("Next login").tag(2)
         Text("Last login").tag(3)
@@ -46,6 +47,7 @@ struct Dashboard: View {
         case 2: preview
         case 3: history
         case 4: About(store: store)
+        case 5: LoginView(store: store)
         default: apps
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -144,7 +146,7 @@ struct Dashboard: View {
           }
         } label: {
           Label("Add apps", systemImage: "plus")
-        }.help(source == .login ? "Add a login item" : "Add an If open rule")
+        }.disabled(store.busy || store.locked).help(source == .login ? "Add a login item" : "Add an If open rule")
       }
       if filtered.isEmpty {
         empty(
@@ -159,7 +161,7 @@ struct Dashboard: View {
                 icon(a)
                 VStack(alignment: .leading, spacing: 1) {
                   Text(a.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(a.path)
-                  let time = offsets[a.id].map(seconds) ?? "Not queued"
+                  let time = store.plan.onMac(a) ? "macOS" : offsets[a.id].map(seconds) ?? "Not queued"
                   Text(time + otherRule(a, ids: otherIDs, source: source, plan: store.plan))
                     .font(.caption.monospacedDigit()).foregroundStyle(accent).lineLimit(1)
                 }
@@ -197,13 +199,13 @@ struct Dashboard: View {
                 .disabled(
                   source == .session && store.plan.rules[a.id] == nil
                     && !store.plan.order.contains(a.id))
-              }.padding(.horizontal, 9).frame(height: 44)
+              }.padding(.horizontal, 9).frame(height: 44).disabled(store.busy || store.locked)
               if a.id != filtered.last?.id { Divider().padding(.leading, 46) }
             }
           }
         }.panel().id(source)
       }
-      Text("Both lists share one schedule. If both request an app, it opens once.")
+      Text(store.locked ? "Bring apps back in Login to edit launch rules." : "Both lists share one schedule. If both request an app, it opens once.")
         .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
       HStack {
         Text("Other launchers can start apps independently.").foregroundStyle(.secondary)

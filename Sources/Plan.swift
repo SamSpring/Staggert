@@ -40,6 +40,7 @@ struct LoginItem: Codable, Equatable {
 struct Plan: Codable, Equatable {
   // Optional so plans saved before separate login rules still decode.
   var loginItems: [LoginItem]?
+  var localLogin: LoginOwnership?
   var rules: [String: Rule] = [:]
   var pinned: [Entry] = []
   var order: [String] = []
@@ -57,6 +58,7 @@ struct Plan: Codable, Equatable {
     return 1
   }
   func sources(_ a: Entry, open: Set<String>) -> [Source] {
+    if onMac(a) { return [] }
     var result: [Source] = []
     if includes(a, open: open) { result.append(.session) }
     if rule(a, in: .login) != .exclude { result.append(.login) }
@@ -153,7 +155,9 @@ struct SettingsBackup: Codable, Equatable {
   init(_ plan: Plan) {
     self.format = plan.loginItems == nil ? "Staggert-1" : "Staggert-2"
     self.created = Date()
-    self.plan = plan
+    var portable = plan
+    portable.localLogin = nil
+    self.plan = portable
   }
   static func load(_ url: URL) throws -> SettingsBackup {
     let attributes = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
@@ -164,7 +168,7 @@ struct SettingsBackup: Codable, Equatable {
     let p = b.plan
     let ids = Set(p.pinned.map(\.id))
     let login = p.loginItems ?? []
-    guard b.format == (p.loginItems == nil ? "Staggert-1" : "Staggert-2"),
+    guard p.localLogin == nil, b.format == (p.loginItems == nil ? "Staggert-1" : "Staggert-2"),
       login.allSatisfy({ $0.app.eligible && $0.rule != .reopen }),
       Set(login.map { $0.app.id }).count == login.count, (0...60).contains(p.delay),
       (0.5...15).contains(p.interval),
@@ -176,5 +180,56 @@ struct SettingsBackup: Codable, Equatable {
   func export(to url: URL) throws {
     try JSONEncoder().encode(self).write(to: url, options: .atomic)
     guard try Self.load(url) == self else { throw CocoaError(.fileWriteUnknown) }
+  }
+}
+
+// This Mac only. A backup must never authorize changes to another Mac's startup.
+struct LoginOwnership: Codable, Equatable {
+  var automatic = false
+  var exceptions = [Entry]()
+  var handedOff = [Entry]()
+  var useMac: Bool { !handedOff.isEmpty }
+  var lastImport = [String: Date]()
+
+  func protects(_ app: Entry) -> Bool {
+    exceptions.contains { $0.id == app.id || $0.path == app.path }
+  }
+}
+
+extension Plan {
+  var ownership: LoginOwnership {
+    get { localLogin ?? LoginOwnership() }
+    set { localLogin = newValue }
+  }
+
+  func onMac(_ app: Entry) -> Bool {
+    ownership.handedOff.contains { $0.id == app.id }
+  }
+
+  // Use saved paths, never an arbitrary running copy with the same identifier.
+  var fixedLaunches: [Entry] {
+    rows([]).filter { app in
+      [rule(app), rule(app, in: .login)].contains { $0 == .always || $0 == .first }
+    }
+  }
+
+  func candidates(_ native: [Entry]) -> [Entry] {
+    guard ownership.automatic, !ownership.useMac else { return [] }
+    return native.filter { app in
+      app.eligible && !ownership.protects(app)
+        && (app.path.hasPrefix("/Applications/") || app.path.hasPrefix("/System/Applications/")
+          || app.path.hasPrefix(FileManager.default.homeDirectoryForCurrentUser.path + "/Applications/"))
+        && rules[app.id] != .exclude
+        && !(loginItems ?? []).contains { $0.app.id == app.id && $0.rule == .exclude }
+        && !rows([]).contains { $0.id == app.id && $0.path != app.path }
+        && native.filter { $0.id == app.id }.count == 1
+    }
+  }
+
+  // Commit before removing a native entry. An interruption can leave a redundant
+  // registration, but must never leave an app with neither launcher.
+  mutating func takeOver(_ app: Entry) {
+    if !fixedLaunches.contains(app) { configure(app, .always, in: .login) }
+    ownership.handedOff.removeAll { $0.id == app.id }
   }
 }

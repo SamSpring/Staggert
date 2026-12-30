@@ -89,3 +89,37 @@ split.remove(a, from: .login)
 assert(split.rule(a) == .reopen)
 assert(split.queue([a]) == [b])
 print("Independent lists and deduplication passed")
+
+// A handoff pauses only unconditional launches, including overlapping rules.
+var modes = Plan()
+modes.set(a, .first)
+modes.configure(b, .always, in: .login)
+modes.set(b, .reopen)
+modes.set(c, .reopen)
+modes.configure(d, .exclude, in: .login)
+let before = modes
+assert(modes.fixedLaunches == [a, b])
+modes.ownership.handedOff = modes.fixedLaunches
+assert(modes.queue([a, b, c]) == [c])
+assert(modes.sources(b, open: [b.id]).isEmpty)
+assert(SettingsBackup(modes).plan == before)
+let local = try JSONDecoder().decode(Plan.self, from: JSONEncoder().encode(modes))
+assert(local == modes)
+modes.takeOver(a)
+assert(modes.queue([a,b,c]) == [a,c])
+modes.takeOver(b)
+assert(modes.fixedLaunches == before.fixedLaunches)
+assert(modes.queue([c]) == before.queue([c]))
+assert(modes.rule(a) == .first && modes.rule(b) == .reopen)
+assert(modes.candidates([c]).isEmpty)
+modes.ownership.automatic = true
+modes.ownership.exceptions = [a]
+assert(modes.candidates([a, b, c, d]) == [b,c])
+assert(modes.candidates([a, b, b, d]).isEmpty)
+modes.takeOver(c)
+assert(modes.rule(c, in:.login) == .always && modes.rule(c) == .reopen)
+assert(modes.queue([c]).filter { $0 == c }.count == 1)
+var fake = a
+fake.id = "com.samspring.Staggert"
+assert(modes.candidates([fake]).isEmpty)
+print("Handoff, partial return, portable backup and exceptions passed")

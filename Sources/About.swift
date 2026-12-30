@@ -95,7 +95,7 @@ struct About: View {
               review = nil
               result("Settings restored. Review Next login.")
             } catch { result("Restore failed. Check disk space and try again.", error: true) }
-          }.disabled(store.restoring).buttonStyle(.borderedProminent)
+          }.disabled(store.restoring || store.locked || store.busy).buttonStyle(.borderedProminent)
         }
       } else {
         HStack {
@@ -121,9 +121,9 @@ struct About: View {
             }
             Button(action: choose) {
               Label("Restore Settings…", systemImage: "square.and.arrow.down")
-            }.disabled(store.restoring)
+            }.disabled(store.restoring || store.locked || store.busy)
             if hasUndo {
-              Button("Undo Restore") { inspect(store.undoURL) }.disabled(store.restoring)
+              Button("Undo Restore") { inspect(store.undoURL) }.disabled(store.restoring || store.locked || store.busy)
             }
           }
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading).panel()

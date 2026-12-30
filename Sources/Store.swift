@@ -1,6 +1,7 @@
 import Cocoa
 import ServiceManagement
 import SwiftUI
+import UserNotifications
 import UniformTypeIdentifiers
 
 struct Snapshot: Codable {
@@ -38,6 +39,10 @@ func runningApps() -> [Entry] {
 }
 
 final class Store: ObservableObject {
+  @Published var busy = false
+  @Published var nativeItems = [NativeLogin]()
+  @Published var transferInfo = ""
+  @Published var monitorPaused = false
   @Published var plan = Plan()
   @Published var live = [Entry]()
   @Published var login = false
@@ -78,9 +83,10 @@ final class Store: ObservableObject {
     return try JSONDecoder().decode(T.self, from: Data(contentsOf: url))
   }
   func edit(_ change: (inout Plan) -> Void) {
-    guard writable else { return }
+    guard writable, !busy else { return }
     var p = plan
     change(&p)
+    if locked && (p.loginItems != plan.loginItems || p.rules != plan.rules) { return }
     do {
       try write(p, "plan.json")
       plan = p
@@ -172,6 +178,7 @@ final class Store: ObservableObject {
     }
     let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
       self?.schedule()
+      self?.checkForNewItems()
     }
     timer.tolerance = 6
   }
@@ -243,10 +250,201 @@ final class Store: ObservableObject {
 extension Store {
   var undoURL: URL { storage.appendingPathComponent("Before Restore.json") }
   func restore(_ backup: SettingsBackup) throws {
-    guard writable && !restoring else { throw CocoaError(.fileWriteNoPermission) }
+    guard writable && !restoring && !busy && !locked else { throw CocoaError(.fileWriteNoPermission) }
     try SettingsBackup(plan).export(to: undoURL)
-    try write(backup.plan, "plan.json")
-    plan = backup.plan
+    var restored = backup.plan
+    restored.localLogin = plan.localLogin
+    try write(restored, "plan.json")
+    plan = restored
     notice = ""
+  }
+}
+
+enum LoginTask {
+  case scan, enable, checkNew, send, bringBack, importOne(Entry), release(Entry)
+}
+
+extension Store {
+  var locked: Bool { plan.ownership.useMac }
+  var pendingHandoff: [Entry] {
+    plan.fixedLaunches.filter { !plan.onMac($0) && !plan.ownership.protects($0) }
+  }
+
+  func checkForNewItems() {
+    guard plan.ownership.automatic, !locked, !busy, !restoring, !frozen, !testingUI,
+      service.status == .enabled, !monitorPaused else { return }
+    transfer(.checkNew)
+  }
+
+  private func commitLogin(_ update: (inout Plan) -> Void) throws {
+    guard writable, !frozen, !restoring, !testingUI else { throw LoginFailure.unavailable }
+    var updated = plan
+    update(&updated)
+    try write(updated, "plan.json")
+    guard try read("plan.json") as Plan? == updated else { throw LoginFailure.save }
+    plan = updated
+  }
+
+  func setException(_ app: Entry, keep: Bool) {
+    guard !busy, !locked else { return }
+    do {
+      try commitLogin { p in
+        p.ownership.exceptions.removeAll { $0.id == app.id || $0.path == app.path }
+        if keep { p.ownership.exceptions.append(app) }
+      }
+    } catch { transferInfo = error.localizedDescription }
+  }
+
+  func stopImporting() {
+    guard !busy else { return }
+    do {
+      try commitLogin { $0.ownership.automatic = false }
+      transferInfo = "Automatic import is off."
+    } catch { transferInfo = error.localizedDescription }
+  }
+
+  func transfer(_ task: LoginTask) {
+    guard !busy, !restoring, !frozen, writable, !testingUI else {
+      transferInfo = LoginFailure.unavailable.localizedDescription
+      return
+    }
+    busy = true
+    Task { @MainActor in
+      defer { busy = false }
+      var current = ""
+      var skipped = [String]()
+      defer {
+        if !skipped.isEmpty {
+          transferInfo += " Check macOS Login Items for " + skipped.joined(separator: ", ") + "."
+        }
+      }
+      do {
+        if case .release(let app) = task {
+          guard plan.onMac(app), service.status == .enabled else { throw LoginFailure.disabled }
+          try commitLogin { $0.ownership.handedOff.removeAll { $0.id == app.id } }
+          transferInfo = "Restored the rule for " + app.name + ". Check macOS for duplicate entries."
+          return
+        }
+        nativeItems = try await LoginBridge.run()
+        monitorPaused = false
+        switch task {
+        case .release: return
+        case .scan:
+          transferInfo = "System Events reported \(nativeItems.count) login items."
+        case .enable:
+          guard !locked, service.status == .enabled else { throw LoginFailure.disabled }
+          try commitLogin { p in
+            for app in nativeItems.compactMap(\.app) where !p.ownership.protects(app) {
+              p.ownership.exceptions.append(app)
+            }
+            p.ownership.automatic = true
+          }
+          Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) }
+          transferInfo = "Watching for new apps. Existing Mac items stay where they are."
+        case .send:
+          let apps = pendingHandoff
+          guard !apps.isEmpty else { throw LoginFailure.conflict }
+          if !locked {
+            try SettingsBackup(plan).export(to: storage.appendingPathComponent("Before Handoff.json"))
+          }
+          for app in apps {
+            current = app.name
+            do { try await giveToMac(app) }
+            catch LoginFailure.conflict {
+              skipped.append(app.name)
+              nativeItems = try await LoginBridge.run()
+            }
+          }
+          let count = plan.ownership.handedOff.count
+          transferInfo = count == 1 ? "macOS now opens one app." : "macOS now opens \(count) apps."
+        case .bringBack, .importOne, .checkNew:
+          let apps: [Entry]
+          switch task {
+          case .bringBack: apps = plan.ownership.handedOff
+          case .importOne(let app): apps = locked ? [] : [app]
+          default: apps = plan.candidates(nativeItems.compactMap(\.app))
+          }
+          guard !apps.isEmpty else { return }
+          for app in apps {
+            current = app.name
+            if case .checkNew = task, let last = plan.ownership.lastImport[app.id],
+              Date().timeIntervalSince(last) < 3600 {
+              try commitLogin { $0.ownership.exceptions.append(app) }
+              transferInfo = app.name + " registered again. Added to Exceptions to avoid repeated transfers."
+              notifyTransfer(transferInfo)
+              continue
+            }
+            do { try await receive(app, returning: plan.onMac(app)) }
+            catch LoginFailure.conflict {
+              guard case .bringBack = task else { throw LoginFailure.conflict }
+              skipped.append(app.name)
+              nativeItems = try await LoginBridge.run()
+              continue
+            }
+            if case .checkNew = task { notifyTransfer("Moved " + app.name + " to Staggert.") }
+          }
+          if case .checkNew = task { return }
+          let names = apps.count == 1 && skipped.isEmpty ? apps[0].name : "\(apps.count - skipped.count) apps"
+          transferInfo = "Moved \(names) to Staggert."
+        }
+      } catch {
+        transferInfo = (current.isEmpty ? "" : current + " · ") + error.localizedDescription
+        if case .checkNew = task {
+          monitorPaused = true
+          notifyTransfer("Automatic import paused. Check Login in Staggert.")
+        }
+      }
+    }
+  }
+
+  @MainActor private func giveToMac(_ app: Entry) async throws {
+    let candidate = NativeLogin(name: app.name, path: app.path, hidden: false)
+    guard !frozen, !restoring, candidate.app == app, pendingHandoff.contains(app) else {
+      throw LoginFailure.conflict
+    }
+    if !nativeItems.contains(where: { $0.path == app.path }) {
+      guard !nativeItems.contains(where: { $0.app?.id == app.id }) else { throw LoginFailure.conflict }
+      nativeItems = try await LoginBridge.run("add", app.path)
+    }
+    guard uniqueItem(app) != nil else { throw LoginFailure.conflict }
+    try commitLogin { p in
+      p.ownership.handedOff.append(app)
+    }
+  }
+
+  private func uniqueItem(_ app: Entry) -> NativeLogin? {
+    let matches = nativeItems.filter { $0.path == app.path || $0.app?.id == app.id }
+    guard matches.count == 1, matches.first?.app == app else { return nil }
+    return matches.first
+  }
+
+  @MainActor private func receive(_ app: Entry, returning: Bool) async throws {
+    guard service.status == .enabled else { throw LoginFailure.disabled }
+    if returning && !nativeItems.contains(where: { $0.path == app.path || $0.app?.id == app.id }) {
+      try commitLogin { $0.ownership.handedOff.removeAll { $0.id == app.id } }
+      return
+    }
+    guard !plan.ownership.protects(app),
+      !plan.rows([]).contains(where: { $0.id == app.id && $0.path != app.path }),
+      let item = uniqueItem(app) else { throw LoginFailure.conflict }
+    let previous = plan
+    try commitLogin { p in
+      p.takeOver(app)
+      p.ownership.lastImport[app.id] = Date()
+    }
+    guard plan.queue([]).contains(app) else { throw LoginFailure.save }
+    do {
+      guard service.status == .enabled else { throw LoginFailure.disabled }
+      nativeItems = try await LoginBridge.run("remove", app.path, item.name)
+      guard !nativeItems.contains(where: { $0.path == app.path }) else { throw LoginFailure.conflict }
+      transferInfo = "Moved " + app.name + " to Staggert."
+    } catch {
+      // Roll back only if the original registration is confirmed to still exist.
+      if let fresh = try? await LoginBridge.run() {
+        nativeItems = fresh
+        if uniqueItem(app) == item { try commitLogin { $0 = previous } }
+      }
+      throw error
+    }
   }
 }

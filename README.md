@@ -14,6 +14,14 @@ In the upcoming 1.4 release, click the menu bar icon to search **Session Restore
 
 Public builds include [Sparkle](https://sparkle-project.org/). Open **About → Check for Updates** or right-click the menu bar icon. Automatic checks are on by default and can be switched off in About. Staggert waits for the launch queue to finish before starting the updater. You choose when to download and install. Both the update list and the archive are signed.
 
+## Switch who opens your apps in 1.4
+
+Open **Login** and choose **Hand off to macOS** to move eligible **First** and **Always** apps from both lists to Open at Login without delays. **Bring back to Staggert** restores their rules and order and removes matching macOS entries, including existing matches. **If open** stays with Session Restore. While a handoff is active, rule editing and automatic imports pause. Review any skipped apps before retrying.
+
+**Automatically manage new login items** is off by default. When enabled, Staggert checks roughly once a minute while running with Start at login on. Existing visible apps become exceptions. New eligible apps in Applications get an **Always** rule unless already scheduled. Staggert verifies the saved plan before removing the macOS entry. Apps that register again within an hour become exceptions. Check **Detected** for manual imports.
+
+These controls require permission to use System Events. Only direct login items it can read are supported. Hidden items, embedded helpers and background services stay separate. Exceptions and handoff state stay on this Mac.
+
 ## Plan your next login
 
 These examples use sample apps in Staggert 1.3. Click a screenshot to enlarge it.
@@ -43,7 +51,7 @@ Move Staggert.app to Applications before opening it. The script uses a local ad 
 
 ### Two lists, one launch per app
 
-**Session Restore** follows regular apps you had open at logout. You can pin rules for individual apps, including closed apps. **Login Items** holds the apps you add to start at login independently of your last session. These are managed by Staggert. Your Mac’s own Login Items remain separate.
+**Session Restore** follows regular apps you had open at logout. You can pin rules for individual apps, including closed apps. **Login Items** holds the apps you add to start at login independently of your last session. These are managed by Staggert. Your Mac’s own Login Items remain separate by default.
 
 Each list has its own controls. For example, set an app to **If open** in Session Restore and **Always** in Login Items. It will open even if you quit it before logging out. Turn off its Login Items rule to restore it only when previously open. Exclude it from both lists to prevent Staggert from opening it.
 
@@ -72,7 +80,7 @@ Staggert tracks regular Mac applications. Finder, background services and most m
 
 Staggert stores app paths, bundle identifiers, rules, a session identifier and the most recent launch results locally in `~/Library/Application Support/Staggert`. It does not record window contents or send telemetry. Update checks contact GitHub Pages and downloads use GitHub Releases. These requests expose normal web connection information such as your IP address and app version. System profiling is disabled. Your app list is never included. The optional coffee button opens Ko-fi in your browser. Keep these files private when filing issues.
 
-To remove Staggert, turn off **Start at login**, quit from the gear menu, and move the app to the Trash. You can turn Apple's reopen option back on at your next restart.
+To keep your scheduled apps starting after uninstalling, hand them off to macOS first. To remove Staggert, turn off **Start at login**, quit from the gear menu, and move the app to the Trash. You can turn Apple's reopen option back on at your next restart.
 
 ## Check the scheduling rules
 
