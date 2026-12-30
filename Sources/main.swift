@@ -124,7 +124,11 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       let height = button.window?.screen?.visibleFrame.height ?? 600
       let capacity = max(1, min(7, Int((height - 240) / 44)))
       let view = QuickMenu(store: model, capacity: capacity, openWindow: { [weak self] in self?.show() })
-      popup.contentViewController = NSHostingController(rootView: view)
+      // AppKit positions the popover before SwiftUI's first layout pass.
+      let host = NSHostingController(rootView: view)
+      let size = host.view.fittingSize
+      popup.contentViewController = host
+      popup.contentSize = size
       popup.behavior = .transient
       popup.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
       popup.contentViewController?.view.window?.makeKey()
