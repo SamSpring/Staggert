@@ -10,9 +10,17 @@ A macOS menu bar app that reopens your apps in stages after login. Put essential
 
 The signed and notarized download supports Apple silicon on macOS 14 or later. Unzip it, move Staggert to Applications and open it.
 
-Click the menu bar icon to search **Session Restore** and **Login Items**, see when each app is due and change its rule. Changes apply to the next login. Choose **Open Staggert** for ordering, timing and history.
+In the upcoming 1.4 release, click the menu bar icon to search **Session Restore** and **Login Items**, see when each app is due and change its rule. Changes apply to the next login. Choose **Open Staggert** for ordering, timing and history.
 
 Public builds include [Sparkle](https://sparkle-project.org/). Open **About → Check for Updates** or right-click the menu bar icon. Automatic checks are on by default and can be switched off in About. Staggert waits for the launch queue to finish before starting the updater. You choose when to download and install. Both the update list and the archive are signed.
+
+## Plan your next login
+
+These examples use sample apps in Staggert 1.3. Click a screenshot to enlarge it.
+
+| Choose what reopens | Set the delays | Preview the order |
+| --- | --- | --- |
+| [![Session Restore rules](docs/screenshots/Apps.png)](docs/screenshots/Apps.png) | [![Launch timing](docs/screenshots/Timing.png)](docs/screenshots/Timing.png) | [![Next login schedule](docs/screenshots/Next-login.png)](docs/screenshots/Next-login.png) |
 
 ## Build locally
 
