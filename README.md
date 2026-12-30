@@ -6,7 +6,7 @@ A macOS menu bar app that reopens your apps in stages after login. Put essential
 
 ## Download
 
-[Download for Mac](https://samspring.github.io/Staggert/) · [Releases and checksums](https://github.com/SamSpring/Staggert/releases) · [Report an issue](https://github.com/SamSpring/Staggert/issues)
+[**Download the latest release for Mac**](https://github.com/SamSpring/Staggert/releases/latest) · [Website](https://samspring.github.io/Staggert/) · [Releases and checksums](https://github.com/SamSpring/Staggert/releases) · [Report an issue](https://github.com/SamSpring/Staggert/issues)
 
 The signed and notarized download supports Apple silicon on macOS 14 or later. Unzip it, move Staggert to Applications and open it.
 
