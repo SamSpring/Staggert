@@ -10,15 +10,17 @@ A macOS menu bar app that reopens your apps in stages after login. Put essential
 
 The signed and notarized download supports Apple silicon on macOS 14 or later. Unzip it, move Staggert to Applications and open it.
 
-In the upcoming 1.4 release, click the menu bar icon to search **Session Restore** and **Login Items**, see when each app is due and change its rule. Changes apply to the next login. Choose **Open Staggert** for ordering, timing and history.
+Click the menu bar icon to search **Session Restore** and **Login Items**, see when each app is due and change its rule. Changes apply to the next login. Choose **Open Staggert** for ordering, timing and history.
 
 Public builds include [Sparkle](https://sparkle-project.org/). Open **About → Check for Updates** or right-click the menu bar icon. Automatic checks are on by default and can be switched off in About. Staggert waits for the launch queue to finish before starting the updater. You choose when to download and install. Both the update list and the archive are signed.
 
-## Switch who opens your apps in 1.4
+## Switch who opens your apps
 
 Open **Login** and choose **Hand off to macOS** to move eligible **First** and **Always** apps from both lists to Open at Login without delays. **Bring back to Staggert** restores their rules and order and removes matching macOS entries, including existing matches. **If open** stays with Session Restore. While a handoff is active, rule editing and automatic imports pause. Review any skipped apps before retrying.
 
 **Automatically manage new login items** is off by default. When you turn it on, existing visible apps become exceptions. New eligible apps in Applications get an **Always** rule unless already scheduled. Staggert verifies the saved plan before removing the macOS entry. Apps that register again within an hour become exceptions.
+
+An app’s own **Open at Login** switch may show as off once Staggert takes over. Check **Next login** to see when Staggert will open it.
 
 With **Start at login** on, Staggert listens for changes while it runs. It waits briefly for macOS to finish updating, then asks System Events for the login list. It uses a folder change as a hint without reading the system database. There’s no separate monitoring app. A flexible backup check runs roughly every 30 minutes, or about every 15 minutes if the signal is unavailable or unreliable. Changes just before logout may still take effect through macOS at the next login. Choose **Scan macOS** to check now and review the **Detected** list.
 
