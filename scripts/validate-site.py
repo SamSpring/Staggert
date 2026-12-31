@@ -14,8 +14,12 @@ url = f'https://github.com/SamSpring/Staggert/releases/download/v{version}/{name
 html = (site / 'index.html').read_text()
 assert f'href="{url}"' in html and f'href="{url}.sha256"' in html
 assert (site / 'Staggert.png').read_bytes() == Path('Resources/Staggert.png').read_bytes()
-assert {p.name for p in site.iterdir()} == {'index.html','plan.js','style.css','Staggert.png','appcast.xml'}
+badge = 'macmenubar-dark.png'
+assert {p.name for p in site.iterdir()} == {'index.html','plan.js','style.css','Staggert.png','appcast.xml',badge}
 assert not any(p.is_symlink() for p in site.iterdir())
+assert 'href="https://macmenubar.com/staggert/"' in html and f'src="{badge}"' in html
+# Original 520 × 120 artwork supplied by MacMenuBar for the website.
+assert hashlib.sha256((site / badge).read_bytes()).hexdigest() == '2fe4d934ce9e5081b73a21784abfa2abf27018f48a3cabd98bd020d38ec15c0a'
 channel = ET.parse(site / 'appcast.xml').find('channel')
 ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
 assert channel.findtext(ns+'bundleIdentifier') == info['CFBundleIdentifier']

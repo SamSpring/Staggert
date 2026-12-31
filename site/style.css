@@ -18,6 +18,9 @@ p{color:#c2cde4;margin:20px 0;max-width:46ch}
 .actions .primary{background:#67f2da;color:#07142b;border-color:transparent}
 .primary:hover{background:#b5fff1}
 small,footer{font-size:14px;color:#b5c3df}
+.macmenubar{display:block;width:fit-content;max-width:100%;margin-top:20px;border-radius:10px}
+.macmenubar img{display:block;max-width:100%;height:auto}
+.macmenubar:hover,.macmenubar:focus-visible{outline:2px solid #65f4dc;outline-offset:3px}
 .demo{padding:clamp(22px,3vw,40px);border-radius:28px;background:linear-gradient(150deg,#253e7a,#101c3a);border:1px solid #ffffff35;box-shadow:0 28px 80px #0004}
 h2{font-size:21px;letter-spacing:-.6px;margin:0}
 .demo p,article p,details p{font-size:16px;margin:8px 0 0}
