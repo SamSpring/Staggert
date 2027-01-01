@@ -27,7 +27,8 @@ expected.update(icon for _, icon, _ in other_apps)
 assert {p.name for p in site.iterdir()} == expected
 assert not any(p.is_symlink() for p in site.iterdir())
 nav, closing, rest = html.partition('<nav class="more-apps"')[2].partition('</nav>')
-assert closing and 'More apps by Samuel Aviv' in nav and '<footer>' in rest
+assert closing and '<footer>' in rest
+assert '<h2 id="more-apps-title">More apps by SamSpring</h2>' in nav
 cards = re.findall(r'<a\b[^>]*>.*?</a>', nav, re.DOTALL)
 assert len(cards) == len(other_apps)
 for (slug, icon, digest), card in zip(other_apps, cards):
