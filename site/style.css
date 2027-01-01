@@ -31,10 +31,19 @@ time,output{color:#a6fbed;text-align:right;font-variant-numeric:tabular-nums}
 label{font-weight:600;font-size:15px}
 input{width:100%;margin:12px 0 0;accent-color:#66edd6}
 article{grid-template-columns:repeat(3,1fr);align-items:start;padding:clamp(26px,3.2vh,46px) 0}
-article,details,footer{border-top:1px solid #ffffff25}
+article,details,.more-apps,footer{border-top:1px solid #ffffff25}
 details{padding:20px 0}
 details p{max-width:80ch}
 summary{cursor:pointer;font-weight:600}
+.more-apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1em;padding:2em 0}
+.more-apps h2{grid-column:1/-1}
+.more-apps a{display:flex;flex-direction:column;padding:1.1em;border-radius:18px;border:1px solid #ffffff29;background:linear-gradient(145deg,#182a50,#101a33);text-decoration:none}
+.more-apps h3{display:flex;align-items:center;gap:.55em;margin:0;font-size:1.15em;letter-spacing:-.02em;overflow-wrap:anywhere}
+.more-apps span{margin-left:auto}
+.more-apps p{flex:1;font-size:.94em;margin:.75em 0 1em}
+.more-apps small{font-weight:500}
+.more-apps a:hover,.more-apps a:focus-visible{border-color:#65f4dc;color:#84ffe4}
+.more-apps a:focus-visible{outline:2px solid #65f4dc;outline-offset:3px}
 footer{padding:26px 0 32px}
 @media(min-width:1400px){
   body{width:min(82%,1800px);font-size:clamp(18px,1.1vw,23px)}
@@ -47,3 +56,4 @@ footer{padding:26px 0 32px}
   .actions a{padding:.85em 1.35em}
 }
 @media(max-width:880px){section,article{grid-template-columns:1fr;gap:32px}body{max-width:640px}header{padding:16px 0}strong{font-size:20px;gap:4px}header a{font-size:13px}h1{font-size:clamp(46px,11vw,67px)}.actions a{padding:12px 14px}}
+@media(max-width:880px){.more-apps{grid-template-columns:1fr;gap:14px}.more-apps a{padding:16px}.more-apps p{margin:.5em 0}}

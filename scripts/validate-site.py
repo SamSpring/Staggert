@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import plistlib
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 import sys
@@ -15,8 +16,28 @@ html = (site / 'index.html').read_text()
 assert f'href="{url}"' in html and f'href="{url}.sha256"' in html
 assert (site / 'Staggert.png').read_bytes() == Path('Resources/Staggert.png').read_bytes()
 badge = 'macmenubar-dark.png'
-assert {p.name for p in site.iterdir()} == {'index.html','plan.js','style.css','Staggert.png','appcast.xml',badge}
+# Landing pages and the original icons hosted on each app's site.
+other_apps = [
+    ('SpaceBar-Public', 'spacebar.png', '81945c2dd982f9d7cbaa8550cf5a6dbe0e5fb00c35b34a3f4d3d7f6e8424c5fd'),
+    ('Retrolemetry', 'retrolemetry.png', 'd7c4ba2fc8097b6a22191f5f32fe53a97994dcae5f2a9b912a500208d9618b16'),
+    ('T32X', 't32x.png', 'd8ebe7844788406bab50fa00c6a914512682bea803c54bbc3032e86d32de73a7'),
+]
+expected = {'index.html','plan.js','style.css','Staggert.png','appcast.xml',badge}
+expected.update(icon for _, icon, _ in other_apps)
+assert {p.name for p in site.iterdir()} == expected
 assert not any(p.is_symlink() for p in site.iterdir())
+nav, closing, rest = html.partition('<nav class="more-apps"')[2].partition('</nav>')
+assert closing and 'More apps by Samuel Aviv' in nav and '<footer>' in rest
+cards = re.findall(r'<a\b[^>]*>.*?</a>', nav, re.DOTALL)
+assert len(cards) == len(other_apps)
+for (slug, icon, digest), card in zip(other_apps, cards):
+    href = f'href="https://samspring.github.io/{slug}/"'
+    assert href in card and html.count(href) == 1 and f'src="{icon}"' in card
+    label = re.sub(r'<[^>]*>', '', card).strip()
+    assert label.startswith(slug.removesuffix('-Public'))
+    assert hashlib.sha256((site / icon).read_bytes()).hexdigest() == digest
+    if slug == 'T32X':
+        assert 'Build from source' in label
 assert 'href="https://macmenubar.com/staggert/"' in html and f'src="{badge}"' in html
 # Original 520 × 120 artwork supplied by MacMenuBar for the website.
 assert hashlib.sha256((site / badge).read_bytes()).hexdigest() == '2fe4d934ce9e5081b73a21784abfa2abf27018f48a3cabd98bd020d38ec15c0a'
